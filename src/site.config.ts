@@ -12,7 +12,7 @@ export const site = {
   description: '写一些科研之外的东西',
 
   // ── SEO：分享与链接 ──
-  url: 'https://ruijieking.github.io/',            // 站点域名（必须带 https://，SEO/canonical/sitemap 依赖它）
+  url: 'https://life.shiroha.info',            // 站点域名（必须带 https://，SEO/canonical/sitemap 依赖它）
   ogImage: '/og.png',                           // 社交分享预览图（public/og.png，建议 1200×630）
   ogSiteName: 'sky\'s life blog',                      // 分享卡片上显示的站点名
 

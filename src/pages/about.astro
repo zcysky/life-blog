@@ -1,19 +1,179 @@
 ---
-// 关于我页面
+// src/pages/about.astro
 import BaseLayout from '../layouts/BaseLayout.astro';
-import { site } from '../site.config';
+
+const pageTitle = '关于';
+
+const eyebrow = 'ABOUT';
+
+const profileImage = {
+  src: '/images/about.png',
+  alt: '关于我的照片', // 
+};
+
+
+const showProfileImage = true;
+
+// [需要修改] 自我介绍正文
+// 每一个字符串对应一个自然段。
+// 想增加段落就继续往数组里加。
+const introParagraphs = [
+  '这里写一段简短的自我介绍。可以写昵称、平时喜欢做什么，或者任何你愿意公开的内容。',
+
+  '这里写为什么会有这个博客。例如：这里主要记录旅行、日常、游戏、照片，以及一些偶尔想留下来的事情。',
+
+  '这里可以再放一句比较随意的话。例如：更新没有固定频率，想到什么就写什么。',
+];
+
+// [可修改] 博客内容分类
+// 不需要的直接删掉，也可以自行增加。
+const blogTopics = [
+  '旅行',
+  '日常',
+  '照片',
+  '游戏',
+  '杂记',
+];
+
+// [可修改]
+// 是否显示「最近 / NOW」这一栏。
+// 如果暂时不想维护，可以改成 false。
+const showNowSection = true;
+
+// [需要修改] 最近状态
+// 左边是标签，右边是内容。
+// 不想公开的项目可以直接删除。
+const nowItems = [
+  {
+    label: '在玩',
+    value: '这里写最近在玩的游戏',
+  },
+  {
+    label: '在看',
+    value: '这里写最近在看的书、动画、电影或其他内容',
+  },
+  {
+    label: '在听',
+    value: '这里写最近在听的音乐',
+  },
+  {
+    label: '想去',
+    value: '这里写最近想去的地方',
+  },
+];
+
+/* =========================================================
+ * 一般不需要修改下面的页面结构
+ * ========================================================= */
 ---
 
-<BaseLayout title="关于我">
-  <div class="max-w-2xl mx-auto px-6 pt-24 pb-16">
-    <p class="text-xs tracking-[0.3em] uppercase text-fg/30 mb-3">ABOUT / 关于我</p>
-    <h1 class="text-3xl font-bold mb-8">关于我</h1>
-    <p class="mt-6 text-fg/70 leading-relaxed">
-      {site.about}
-    </p>
-    <div class="mt-10 space-y-4 text-fg/60">
-      <p>📬 GitHub: <a href={`https://github.com/${site.author.github}`} class="text-accent hover:underline">@{site.author.github}</a></p>
-      <p>📍 {site.author.location}</p>
-    </div>
-  </div>
+<BaseLayout title={pageTitle}>
+  <main class="max-w-3xl mx-auto px-6 pt-24 pb-20">
+
+    <!-- =====================================================
+         页面标题
+         ===================================================== -->
+
+    <header>
+      <p class="text-xs tracking-[0.3em] uppercase text-fg/30 mb-3">
+        {eyebrow}
+      </p>
+
+      <h1 class="text-3xl font-bold mb-10">
+        {pageTitle}
+      </h1>
+    </header>
+
+
+    <!-- =====================================================
+         自我介绍
+         桌面端：照片在左，文字在右
+         手机端：照片在上，文字在下
+         ===================================================== -->
+
+    <section
+      class:list={[
+        'grid gap-8 items-start',
+        showProfileImage && 'md:grid-cols-[160px_1fr]',
+      ]}
+    >
+      {
+        showProfileImage && (
+          <div>
+            <img
+              src={profileImage.src}
+              alt={profileImage.alt}
+              class="w-32 md:w-36 aspect-[4/5] rounded-xl object-cover"
+            />
+          </div>
+        )
+      }
+
+      <div class="space-y-5 text-fg/70 leading-relaxed">
+        {
+          introParagraphs.map((paragraph) => (
+            <p>{paragraph}</p>
+          ))
+        }
+      </div>
+    </section>
+
+
+    <!-- =====================================================
+         这个博客会有什么
+         ===================================================== -->
+
+    <section class="mt-16 pt-10 border-t border-fg/10">
+      <p class="text-xs tracking-[0.25em] uppercase text-fg/30 mb-4">
+        THIS BLOG
+      </p>
+
+      <h2 class="text-xl font-semibold mb-5">
+        这里会有什么
+      </h2>
+
+      <div class="flex flex-wrap gap-x-6 gap-y-3 text-fg/60">
+        {
+          blogTopics.map((topic) => (
+            <span>{topic}</span>
+          ))
+        }
+      </div>
+    </section>
+
+
+    <!-- =====================================================
+         最近 / NOW
+         ===================================================== -->
+
+    {
+      showNowSection && (
+        <section class="mt-14 pt-10 border-t border-fg/10">
+          <p class="text-xs tracking-[0.25em] uppercase text-fg/30 mb-4">
+            NOW
+          </p>
+
+          <h2 class="text-xl font-semibold mb-6">
+            最近
+          </h2>
+
+          <dl class="grid grid-cols-[auto_1fr] gap-x-8 gap-y-4 text-fg/60">
+            {
+              nowItems.map((item) => (
+                <>
+                  <dt class="text-fg/35 whitespace-nowrap">
+                    {item.label}
+                  </dt>
+                  <dd>
+                    {item.value}
+                  </dd>
+                </>
+              ))
+            }
+          </dl>
+        </section>
+      )
+    }
+
+  </main>
 </BaseLayout>
