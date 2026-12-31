@@ -34,6 +34,7 @@ const PATHS = {
   images: path.join(ROOT, 'public', 'images'),
   postImages: path.join(ROOT, 'public', 'images', 'posts'),
   album: path.join(ROOT, 'src', 'assets', 'album'),
+  wallpaper: path.join(ROOT, 'src', 'assets', 'wallpaper'),
   assets: path.join(ROOT, 'src', 'assets'),
   public: path.join(ROOT, 'public'),
   katex: path.join(ROOT, 'node_modules', 'katex', 'dist'),
@@ -617,6 +618,24 @@ async function getAstroPreviewStatus() {
   };
 }
 
+function resolveAstroCommand(astroArgs) {
+  const candidates = [
+    path.join(ROOT, 'node_modules', 'astro', 'bin', 'astro.mjs'),
+    path.join(ROOT, 'node_modules', 'astro', 'astro.js'),
+  ];
+  for (const entry of candidates) {
+    if (fs.existsSync(entry)) {
+      return { cmd: process.execPath, args: [entry, ...astroArgs], shell: false };
+    }
+  }
+  const isWin = process.platform === 'win32';
+  const astroBin = path.join(ROOT, 'node_modules', '.bin', isWin ? 'astro.cmd' : 'astro');
+  if (fs.existsSync(astroBin)) {
+    return { cmd: astroBin, args: astroArgs, shell: isWin };
+  }
+  return { cmd: isWin ? 'npx.cmd' : 'npx', args: ['astro', ...astroArgs], shell: isWin };
+}
+
 async function startAstroPreview() {
   if (await checkHttpAlive(ASTRO_PORT)) {
     return getAstroPreviewStatus();
@@ -624,15 +643,18 @@ async function startAstroPreview() {
 
   if (!astroChild || astroChild.exitCode !== null) {
     astroLogs = [];
-    const astroBin = path.join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'astro.cmd' : 'astro');
-    const cmd = fs.existsSync(astroBin) ? astroBin : (process.platform === 'win32' ? 'npx.cmd' : 'npx');
-    const args = fs.existsSync(astroBin)
-      ? ['dev', '--port', String(ASTRO_PORT), '--host', '127.0.0.1']
-      : ['astro', 'dev', '--port', String(ASTRO_PORT), '--host', '127.0.0.1'];
+    const { cmd, args, shell } = resolveAstroCommand([
+      'dev',
+      '--port',
+      String(ASTRO_PORT),
+      '--host',
+      '127.0.0.1',
+    ]);
 
     astroChild = spawn(cmd, args, {
       cwd: ROOT,
       stdio: ['ignore', 'pipe', 'pipe'],
+      shell,
       env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' },
     });
     astroChild.stdout.on('data', pushAstroLog);
@@ -669,14 +691,13 @@ async function stopAstroPreview() {
 
 async function runAstroBuild() {
   const started = Date.now();
-  const astroBin = path.join(ROOT, 'node_modules', '.bin', process.platform === 'win32' ? 'astro.cmd' : 'astro');
-  const cmd = fs.existsSync(astroBin) ? astroBin : (process.platform === 'win32' ? 'npx.cmd' : 'npx');
-  const args = fs.existsSync(astroBin) ? ['build'] : ['astro', 'build'];
+  const { cmd, args, shell } = resolveAstroCommand(['build']);
   try {
     const { stdout, stderr } = await execFileAsync(cmd, args, {
       cwd: ROOT,
       timeout: 120000,
       maxBuffer: 10 * 1024 * 1024,
+      shell,
       env: { ...process.env, ASTRO_TELEMETRY_DISABLED: '1' },
     });
     return {
@@ -1003,6 +1024,40 @@ async function listAlbums() {
   return albums;
 }
 
+async function listWallpapers() {
+  const themes = [
+    { theme: 'light', label: '浅色壁纸 (light)' },
+    { theme: 'dark', label: '深色壁纸 (dark)' },
+  ];
+  const groups = [];
+  for (const item of themes) {
+    const dirPath = path.join(PATHS.wallpaper, item.theme);
+    const wallpapers = [];
+    if (fs.existsSync(dirPath)) {
+      const entries = (await fsp.readdir(dirPath, { withFileTypes: true }))
+        .filter((e) => e.isFile() && IMAGE_EXTS.has(path.extname(e.name).toLowerCase()))
+        .sort((a, b) => a.name.localeCompare(b.name));
+      for (const e of entries) {
+        const stat = await fsp.stat(path.join(dirPath, e.name));
+        wallpapers.push({
+          name: e.name,
+          url: `/project-assets/wallpaper/${item.theme}/${encodeURIComponent(e.name)}`,
+          size: stat.size,
+          mtime: stat.mtime.toISOString(),
+          isDefault: e.name.includes('默认'),
+        });
+      }
+    }
+    groups.push({
+      theme: item.theme,
+      label: item.label,
+      count: wallpapers.length,
+      wallpapers,
+    });
+  }
+  return groups;
+}
+
 // ────────────────────────── Request Router ──────────────────────────
 
 async function handleApi(req, res, urlObj) {
@@ -1315,6 +1370,49 @@ async function handleApi(req, res, urlObj) {
     if (!fs.existsSync(targetPath)) return sendError(res, 404, '照片不存在');
     await fsp.unlink(targetPath);
     return sendJson(res, 200, { ok: true, deleted: `${album}/${file}` });
+  }
+
+  // 8.5 Wallpapers management (src/assets/wallpaper/{light,dark}/)
+  if (method === 'GET' && pathname === '/api/wallpapers') {
+    const groups = await listWallpapers();
+    return sendJson(res, 200, { ok: true, groups });
+  }
+
+  if (method === 'POST' && pathname === '/api/wallpapers/upload') {
+    const theme = String(req.headers['x-theme'] || '').trim().toLowerCase();
+    if (theme !== 'light' && theme !== 'dark') {
+      return sendError(res, 400, '壁纸分类必须为 light 或 dark');
+    }
+    const targetDir = safeResolve(PATHS.wallpaper, theme);
+    const buf = await readBodyBuffer(req, 30 * 1024 * 1024);
+    if (!buf.length) return sendError(res, 400, '空的图片内容');
+
+    const rawName = decodeURIComponent(String(req.headers['x-filename'] || 'wallpaper.png'));
+    const mimeType = String(req.headers['content-type'] || 'image/png').split(';')[0].trim();
+    const optimize = String(req.headers['x-optimize'] ?? '0') === '1';
+
+    const saved = await processAndSaveImage({
+      buffer: buf,
+      originalName: rawName,
+      mimeType,
+      optimize,
+      targetDir,
+      urlPrefix: `/project-assets/wallpaper/${theme}`,
+    });
+    return sendJson(res, 201, { ok: true, theme, ...saved });
+  }
+
+  if (method === 'DELETE' && pathname === '/api/wallpapers') {
+    const theme = String(searchParams.get('theme') || '').trim().toLowerCase();
+    const file = searchParams.get('file') || '';
+    if (theme !== 'light' && theme !== 'dark') {
+      return sendError(res, 400, '壁纸分类必须为 light 或 dark');
+    }
+    if (!file) return sendError(res, 400, '缺少壁纸文件名');
+    const targetPath = safeResolve(PATHS.wallpaper, `${theme}/${file}`);
+    if (!fs.existsSync(targetPath)) return sendError(res, 404, '壁纸不存在');
+    await fsp.unlink(targetPath);
+    return sendJson(res, 200, { ok: true, deleted: `${theme}/${file}` });
   }
 
   // 9. Astro Dev Preview & Build

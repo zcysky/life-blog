@@ -8,7 +8,7 @@
   const state = {
     site: { name: "sky's life blog", url: 'https://life.shiroha.info' },
     github: null,
-    sidebarTab: 'blog', // 'blog' | 'talk' | 'images' | 'albums'
+    sidebarTab: 'blog', // 'blog' | 'talk' | 'images' | 'albums' | 'wallpapers'
     viewMode: 'split', // 'write' | 'split' | 'preview' | 'astro'
     posts: { blog: [], talk: [] },
     categories: ['旅行', '日常', '照片', '游戏', '杂记'],
@@ -18,6 +18,7 @@
     assetDir: '',
     assetDirs: [],
     albums: [],
+    wallpapers: [],
     currentDoc: null, // { type, relPath, astroUrl, frontmatter, body }
     dirty: false,
     saving: false,
@@ -26,6 +27,7 @@
     astro: { running: false, port: 4321, currentPath: 'current' },
     git: { files: [], branch: 'main', ahead: 0, behind: 0 },
     targetAlbumForUpload: null,
+    targetWallpaperTheme: null,
     syncScrollLock: false,
     renderTimer: null,
   };
@@ -155,6 +157,7 @@
     panelDocs: $('panel-docs'),
     panelImages: $('panel-images'),
     panelAlbums: $('panel-albums'),
+    panelWallpapers: $('panel-wallpapers'),
     docSearch: $('doc-search'),
     docList: $('doc-list'),
     btnNewDoc: $('btn-new-doc'),
@@ -172,6 +175,7 @@
     newAlbumName: $('new-album-name'),
     btnCreateAlbum: $('btn-create-album'),
     albumList: $('album-list'),
+    wallpaperList: $('wallpaper-list'),
 
     mainArea: $('main-area'),
     editorColumn: $('editor-column'),
@@ -244,6 +248,7 @@
     fileInputImages: $('file-input-images'),
     fileInputPreupload: $('file-input-preupload'),
     fileInputAlbum: $('file-input-album'),
+    fileInputWallpaper: $('file-input-wallpaper'),
 
     // New Doc Modal
     modalNewDoc: $('modal-new-doc'),
@@ -1124,6 +1129,75 @@
     }
   }
 
+  // ────────────────────────── Wallpapers ──────────────────────────
+
+  async function loadWallpapers() {
+    try {
+      const data = await api('/api/wallpapers');
+      state.wallpapers = data.groups || [];
+      renderWallpapersList();
+    } catch (err) {
+      toast(`加载壁纸失败: ${err.message}`, 'err');
+    }
+  }
+
+  function renderWallpapersList() {
+    els.wallpaperList.innerHTML = '';
+    if (!state.wallpapers.length) {
+      els.wallpaperList.innerHTML = '<div class="empty-state">暂无壁纸目录。</div>';
+      return;
+    }
+
+    for (const group of state.wallpapers) {
+      const card = document.createElement('div');
+      card.className = 'album-card';
+      card.innerHTML = `
+        <div class="album-card-head">
+          <div>
+            <div class="album-card-title">${escapeHtml(group.label)}</div>
+            <div class="album-card-count">${group.count} 张壁纸</div>
+          </div>
+          <button type="button" class="pill-btn btn-upload-wallpaper">+ 添加壁纸</button>
+        </div>
+        <div class="album-thumbs"></div>
+      `;
+
+      card.querySelector('.btn-upload-wallpaper').addEventListener('click', () => {
+        state.targetWallpaperTheme = group.theme;
+        els.fileInputWallpaper.click();
+      });
+
+      const thumbs = card.querySelector('.album-thumbs');
+      if (!group.wallpapers.length) {
+        thumbs.innerHTML = '<div class="empty-state" style="grid-column: 1 / -1; padding: 12px 0;">暂无壁纸，点击右上角添加</div>';
+      } else {
+        for (const wp of group.wallpapers) {
+          const wrap = document.createElement('div');
+          wrap.className = 'album-thumb-wrap';
+          wrap.innerHTML = `
+            <img src="${escapeHtml(wp.url)}" alt="${escapeHtml(wp.name)}" loading="lazy" />
+            ${wp.isDefault ? '<span class="wallpaper-default-badge">默认</span>' : ''}
+            <button type="button" class="album-thumb-del" title="删除壁纸">✕</button>
+          `;
+          wrap.querySelector('img').addEventListener('click', () => openLightbox(wp.url, `${group.label} / ${wp.name}`));
+          wrap.querySelector('.album-thumb-del').addEventListener('click', async () => {
+            if (!confirm(`确定删除${group.label}中的「${wp.name}」吗？`)) return;
+            try {
+              await api(`/api/wallpapers?theme=${encodeURIComponent(group.theme)}&file=${encodeURIComponent(wp.name)}`, { method: 'DELETE' });
+              toast('已删除壁纸', 'ok');
+              await Promise.all([loadWallpapers(), refreshGitBadge()]);
+            } catch (err) {
+              toast(err.message, 'err');
+            }
+          });
+          thumbs.appendChild(wrap);
+        }
+      }
+
+      els.wallpaperList.appendChild(card);
+    }
+  }
+
   // ────────────────────────── Posts & Talks CRUD ──────────────────────────
 
   async function loadPosts(type) {
@@ -1175,18 +1249,29 @@
     }
 
     for (const item of list) {
-      const btn = document.createElement('button');
-      btn.type = 'button';
-      btn.className = 'doc-item';
+      const row = document.createElement('div');
+      row.className = 'doc-item';
+      row.setAttribute('role', 'option');
+      row.tabIndex = 0;
       const isCurrent = state.currentDoc && state.currentDoc.type === type && state.currentDoc.relPath === item.relPath;
-      if (isCurrent) btn.classList.add('is-active');
+      if (isCurrent) row.classList.add('is-active');
 
       const title = type === 'blog' ? (item.frontmatter.title || item.relPath) : (item.excerpt || item.relPath);
       const dateStr = type === 'blog' ? (item.frontmatter.pubDate || '') : (item.frontmatter.update || '');
       const catBadge = item.frontmatter.category ? `<span class="doc-cat-tag">${escapeHtml(item.frontmatter.category)}</span>` : '';
 
-      btn.innerHTML = `
-        <div class="doc-item-title">${escapeHtml(title)}</div>
+      row.innerHTML = `
+        <div class="doc-item-head">
+          <div class="doc-item-title">${escapeHtml(title)}</div>
+          <button type="button" class="doc-item-del" title="删除${type === 'talk' ? '句子' : '文章'}" aria-label="删除 ${escapeHtml(title)}">
+            <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <polyline points="3 6 5 6 21 6" />
+              <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+              <path d="M10 11v6M14 11v6" />
+              <path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2" />
+            </svg>
+          </button>
+        </div>
         ${type === 'blog' && item.frontmatter.description ? `<div class="doc-item-excerpt">${escapeHtml(item.frontmatter.description)}</div>` : ''}
         <div class="doc-item-meta">
           <span class="mono">${escapeHtml(dateStr)}</span>
@@ -1195,8 +1280,18 @@
         </div>
       `;
 
-      btn.addEventListener('click', () => openDocument(type, item.relPath));
-      els.docList.appendChild(btn);
+      row.addEventListener('click', () => openDocument(type, item.relPath));
+      row.addEventListener('keydown', (e) => {
+        if (e.key === 'Enter' || e.key === ' ') {
+          e.preventDefault();
+          openDocument(type, item.relPath);
+        }
+      });
+      row.querySelector('.doc-item-del').addEventListener('click', (e) => {
+        e.stopPropagation();
+        deleteDocument(type, item.relPath);
+      });
+      els.docList.appendChild(row);
     }
   }
 
@@ -1328,29 +1423,37 @@
     }
   }
 
-  async function deleteCurrentDocument() {
-    if (!state.currentDoc) return;
-    const { type, relPath } = state.currentDoc;
+  async function deleteDocument(type, relPath) {
     if (!confirm(`确定永久删除 src/content/${type}/${relPath} 吗？`)) return;
+    const isCurrent = state.currentDoc && state.currentDoc.type === type && state.currentDoc.relPath === relPath;
     try {
       await api(`/api/post?type=${encodeURIComponent(type)}&relPath=${encodeURIComponent(relPath)}`, {
         method: 'DELETE',
       });
       toast(`已删除 ${relPath}`, 'ok');
-      state.currentDoc = null;
-      state.dirty = false;
+      if (isCurrent) {
+        state.currentDoc = null;
+        state.dirty = false;
+      }
       await Promise.all([loadPosts(type), refreshGitBadge()]);
-      const nextList = state.posts[type];
-      if (nextList.length) {
-        await openDocument(type, nextList[0].relPath, true);
-      } else {
-        els.crumbPath.textContent = '未选择文档';
-        els.mdEditor.value = '';
-        renderPreviewNow();
+      if (isCurrent) {
+        const nextList = state.posts[type];
+        if (nextList.length) {
+          await openDocument(type, nextList[0].relPath, true);
+        } else {
+          els.crumbPath.textContent = '未选择文档';
+          els.mdEditor.value = '';
+          renderPreviewNow();
+        }
       }
     } catch (err) {
       toast(`删除失败: ${err.message}`, 'err');
     }
+  }
+
+  async function deleteCurrentDocument() {
+    if (!state.currentDoc) return;
+    await deleteDocument(state.currentDoc.type, state.currentDoc.relPath);
   }
 
   // ────────────────────────── View Mode & Astro Real Preview ──────────────────────────
@@ -1639,6 +1742,7 @@
     els.panelDocs.classList.toggle('hidden', !isDocs);
     els.panelImages.classList.toggle('hidden', tab !== 'images');
     els.panelAlbums.classList.toggle('hidden', tab !== 'albums');
+    els.panelWallpapers.classList.toggle('hidden', tab !== 'wallpapers');
 
     if (isDocs) {
       els.btnNewDocLabel.textContent = tab === 'talk' ? '新句子' : '新文章';
@@ -1647,6 +1751,8 @@
       loadImages();
     } else if (tab === 'albums') {
       loadAlbums();
+    } else if (tab === 'wallpapers') {
+      loadWallpapers();
     }
   }
 
@@ -1939,6 +2045,36 @@
       if (okCount > 0) {
         toast(`已向相册「${album}」添加 ${okCount} 张照片`, 'ok');
         await Promise.all([loadAlbums(), refreshGitBadge()]);
+      }
+    });
+
+    // Wallpaper upload
+    els.fileInputWallpaper.addEventListener('change', async () => {
+      const theme = state.targetWallpaperTheme;
+      const files = Array.from(els.fileInputWallpaper.files || []);
+      els.fileInputWallpaper.value = '';
+      if (!theme || !files.length) return;
+      let okCount = 0;
+      for (const file of files) {
+        try {
+          await api('/api/wallpapers/upload', {
+            method: 'POST',
+            headers: {
+              'Content-Type': file.type || 'application/octet-stream',
+              'x-theme': theme,
+              'x-filename': encodeURIComponent(file.name),
+            },
+            body: file,
+          });
+          okCount++;
+        } catch (err) {
+          toast(`上传 ${file.name} 失败: ${err.message}`, 'err');
+        }
+      }
+      if (okCount > 0) {
+        const label = theme === 'dark' ? '深色壁纸' : '浅色壁纸';
+        toast(`已添加 ${okCount} 张${label}`, 'ok');
+        await Promise.all([loadWallpapers(), refreshGitBadge()]);
       }
     });
 

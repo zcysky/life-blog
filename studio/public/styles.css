@@ -449,9 +449,9 @@ a {
 
 .sidebar-tabs {
   display: grid;
-  grid-template-columns: repeat(4, 1fr);
+  grid-template-columns: repeat(5, 1fr);
   gap: 2px;
-  padding: 10px 10px 8px;
+  padding: 10px 8px 8px;
   border-bottom: 1px solid var(--border);
 }
 
@@ -567,7 +567,41 @@ a {
   display: flex;
   flex-direction: column;
   gap: 4px;
+  cursor: pointer;
   transition: all 0.15s ease;
+}
+
+.doc-item-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+}
+
+.doc-item-del {
+  flex-shrink: 0;
+  width: 22px;
+  height: 22px;
+  border: none;
+  border-radius: 6px;
+  background: transparent;
+  color: var(--fg-subtle);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  opacity: 0;
+  transition: all 0.15s ease;
+}
+
+.doc-item:hover .doc-item-del,
+.doc-item:focus-within .doc-item-del,
+.doc-item.is-active .doc-item-del {
+  opacity: 1;
+}
+
+.doc-item-del:hover {
+  background: rgba(220, 38, 38, 0.12);
+  color: var(--danger);
 }
 
 .doc-item:hover {
@@ -762,6 +796,19 @@ a {
   overflow: hidden;
   aspect-ratio: 1;
   background: var(--bg);
+}
+
+.wallpaper-default-badge {
+  position: absolute;
+  left: 4px;
+  bottom: 4px;
+  padding: 1px 5px;
+  border-radius: 4px;
+  background: rgba(15, 23, 42, 0.78);
+  color: #fff;
+  font-size: 10px;
+  line-height: 1.4;
+  pointer-events: none;
 }
 
 .album-thumb-wrap img {

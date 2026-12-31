@@ -91,6 +91,7 @@
             <button id="tab-talk" class="stab" data-tab="talk" role="tab" aria-selected="false">句子</button>
             <button id="tab-images" class="stab" data-tab="images" role="tab" aria-selected="false">图库</button>
             <button id="tab-albums" class="stab" data-tab="albums" role="tab" aria-selected="false">相册</button>
+            <button id="tab-wallpapers" class="stab" data-tab="wallpapers" role="tab" aria-selected="false">壁纸</button>
           </div>
 
           <!-- Posts / Talks Sidebar Panel -->
@@ -159,6 +160,12 @@
             </div>
             <p class="panel-hint">对应博客 <code>src/assets/album/</code>，文件夹即相册，构建时由 Astro 自动优化。</p>
             <div id="album-list" class="album-list"></div>
+          </div>
+
+          <!-- Wallpapers Sidebar Panel -->
+          <div id="panel-wallpapers" class="sidebar-panel hidden">
+            <p class="panel-hint">对应博客 <code>src/assets/wallpaper/{light,dark}/</code>，文件名包含「默认」的将作为该主题的默认壁纸。</p>
+            <div id="wallpaper-list" class="album-list"></div>
           </div>
 
           <!-- Bottom Astro & Site Footer Status -->
@@ -408,6 +415,7 @@
     <input id="file-input-images" type="file" accept="image/*" multiple class="hidden" />
     <input id="file-input-preupload" type="file" accept="image/*" multiple class="hidden" />
     <input id="file-input-album" type="file" accept="image/*" multiple class="hidden" />
+    <input id="file-input-wallpaper" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="hidden" />
 
     <!-- New Document Modal -->
     <div id="modal-new-doc" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-new-title">
