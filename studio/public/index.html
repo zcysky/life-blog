@@ -1,0 +1,580 @@
+<!doctype html>
+<html lang="zh-CN">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>life-blog Studio — 本地写作与发布工坊</title>
+    <meta name="description" content="sky's life blog 本地可视化 Markdown / LaTeX 编辑器，支持快速插图、实时预览与一键发布到 GitHub。" />
+    <link rel="icon" type="image/png" href="/project-public/favicon.png" />
+    <link rel="stylesheet" href="/vendor/katex/katex.min.css" />
+    <link rel="stylesheet" href="/styles.css" />
+    <script>
+      (function () {
+        var stored = localStorage.getItem('studio-theme');
+        var prefersDark = window.matchMedia('(prefers-color-scheme: dark)').matches;
+        document.documentElement.setAttribute('data-theme', stored || (prefersDark ? 'dark' : 'light'));
+      })();
+    </script>
+  </head>
+  <body>
+    <div id="app" class="studio-shell">
+      <!-- Top Header Bar -->
+      <header class="topbar">
+        <div class="topbar-left">
+          <button id="btn-toggle-sidebar" class="icon-btn" title="折叠/展开侧栏 (⌘\)" aria-label="切换侧栏">
+            <svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="3" y="3" width="18" height="18" rx="2.5" />
+              <line x1="9" y1="3" x2="9" y2="21" />
+            </svg>
+          </button>
+          <div class="brand">
+            <span class="brand-mark" aria-hidden="true">✦</span>
+            <span class="brand-name" id="brand-name">life-blog Studio</span>
+          </div>
+          <span class="topbar-sep" aria-hidden="true">/</span>
+          <div class="doc-crumb" id="doc-crumb" title="当前文件路径">
+            <span id="crumb-path" class="crumb-path">未选择文档</span>
+            <span id="save-pill" class="save-pill is-saved" aria-live="polite">就绪</span>
+          </div>
+        </div>
+
+        <nav class="mode-switcher" role="tablist" aria-label="视图模式">
+          <button id="mode-write" class="mode-btn" data-mode="write" role="tab" aria-selected="false" title="专注写作">
+            <span>专注</span>
+          </button>
+          <button id="mode-split" class="mode-btn is-active" data-mode="split" role="tab" aria-selected="true" title="双栏即时预览">
+            <span>分栏</span>
+          </button>
+          <button id="mode-preview" class="mode-btn" data-mode="preview" role="tab" aria-selected="false" title="纯预览阅读">
+            <span>预览</span>
+          </button>
+          <button id="mode-astro" class="mode-btn" data-mode="astro" role="tab" aria-selected="false" title="Astro 真实站点预览">
+            <span class="astro-dot" id="header-astro-dot"></span>
+            <span>实景</span>
+          </button>
+        </nav>
+
+        <div class="topbar-right">
+          <button id="btn-theme" class="icon-btn" title="切换明暗主题" aria-label="切换明暗主题">
+            <svg class="icon-sun" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round">
+              <circle cx="12" cy="12" r="4.5" />
+              <path d="M12 2.5v2M12 19.5v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M2.5 12h2M19.5 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" />
+            </svg>
+            <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
+            </svg>
+          </button>
+          <button id="btn-save" class="btn btn-secondary" title="保存当前文档 (⌘S / Ctrl+S)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M19 21H5a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h11l5 5v11a2 2 0 0 1-2 2z" />
+              <polyline points="17 21 17 13 7 13 7 21" />
+              <polyline points="7 3 7 8 15 8" />
+            </svg>
+            <span>保存</span>
+          </button>
+          <button id="btn-publish-open" class="btn btn-primary" title="检查变更并推送到 GitHub (⌘⇧P)">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 19V5M5 12l7-7 7 7" />
+            </svg>
+            <span>发布</span>
+            <span id="git-badge" class="badge hidden">0</span>
+          </button>
+        </div>
+      </header>
+
+      <!-- Workspace Body -->
+      <div class="workspace" id="workspace">
+        <!-- Left Navigation Sidebar -->
+        <aside class="sidebar" id="sidebar" aria-label="内容与素材管理">
+          <div class="sidebar-tabs" role="tablist">
+            <button id="tab-blog" class="stab is-active" data-tab="blog" role="tab" aria-selected="true">文章</button>
+            <button id="tab-talk" class="stab" data-tab="talk" role="tab" aria-selected="false">句子</button>
+            <button id="tab-images" class="stab" data-tab="images" role="tab" aria-selected="false">图库</button>
+            <button id="tab-albums" class="stab" data-tab="albums" role="tab" aria-selected="false">相册</button>
+          </div>
+
+          <!-- Posts / Talks Sidebar Panel -->
+          <div id="panel-docs" class="sidebar-panel">
+            <div class="sidebar-actions">
+              <div class="search-box">
+                <svg class="search-icon" width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                  <circle cx="11" cy="11" r="7.5" />
+                  <path d="m20 20-3.8-3.8" />
+                </svg>
+                <input id="doc-search" type="search" placeholder="筛选标题、标签或内容…" autocomplete="off" />
+              </div>
+              <button id="btn-new-doc" class="btn btn-accent-soft" title="新建文档">
+                <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round">
+                  <path d="M12 5v14M5 12h14" />
+                </svg>
+                <span id="btn-new-doc-label">新建</span>
+              </button>
+            </div>
+            <div id="doc-list" class="doc-list" role="listbox" aria-label="文档列表"></div>
+          </div>
+
+          <!-- Images Library Sidebar Panel -->
+          <div id="panel-images" class="sidebar-panel hidden">
+            <div class="asset-dir-card">
+              <div class="asset-dir-head">
+                <span>本文指定资源目录</span>
+                <button id="btn-reset-asset-dir" class="link-btn" type="button" title="恢复为本文默认目录">恢复默认</button>
+              </div>
+              <div class="asset-dir-input-row">
+                <span class="asset-dir-prefix mono">src/assets/</span>
+                <input id="asset-dir-input" class="asset-dir-input mono" type="text" list="asset-dir-suggestions" placeholder="blog/文章名" autocomplete="off" />
+                <datalist id="asset-dir-suggestions"></datalist>
+              </div>
+            </div>
+
+            <div class="scope-tabs" role="tablist" aria-label="图库范围">
+              <button id="img-scope-doc" class="scope-tab is-active" data-scope="doc" role="tab" aria-selected="true">
+                本文资源 <span id="scope-doc-count" class="scope-count">0</span>
+              </button>
+              <button id="img-scope-all" class="scope-tab" data-scope="all" role="tab" aria-selected="false">
+                全部图库 <span id="scope-all-count" class="scope-count">0</span>
+              </button>
+            </div>
+
+            <div id="img-preupload-dropzone" class="preupload-zone" tabindex="0" role="button" title="点击或拖拽图片到此，仅上传到本文资源目录，稍后点击缩略图引用">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="17 8 12 3 7 8" />
+                <line x1="12" y1="3" x2="12" y2="15" />
+              </svg>
+              <div>
+                <strong>先上传到本文目录（稍后引用）</strong>
+                <span>点击多选或拖拽到此 · 编辑区 Ctrl+V 直接插文</span>
+              </div>
+            </div>
+
+            <div id="image-grid" class="image-grid"></div>
+          </div>
+
+          <!-- Photo Albums Sidebar Panel -->
+          <div id="panel-albums" class="sidebar-panel hidden">
+            <div class="sidebar-actions">
+              <input id="new-album-name" class="input-compact" type="text" placeholder="新相册名称（如：仙台旅行）" />
+              <button id="btn-create-album" class="btn btn-accent-soft">创建</button>
+            </div>
+            <p class="panel-hint">对应博客 <code>src/assets/album/</code>，文件夹即相册，构建时由 Astro 自动优化。</p>
+            <div id="album-list" class="album-list"></div>
+          </div>
+
+          <!-- Bottom Astro & Site Footer Status -->
+          <div class="sidebar-footer">
+            <div class="astro-status-row">
+              <span class="status-indicator">
+                <span class="astro-dot" id="sidebar-astro-dot"></span>
+                <span id="sidebar-astro-text">Astro 实景待命</span>
+              </span>
+              <button id="btn-toggle-astro" class="link-btn">启动</button>
+            </div>
+            <div class="quick-links">
+              <a id="link-live-site" href="https://life.shiroha.info" target="_blank" rel="noreferrer">线上站点 ↗</a>
+              <a id="link-github-repo" href="https://github.com/zcysky/life-blog" target="_blank" rel="noreferrer">GitHub ↗</a>
+            </div>
+          </div>
+        </aside>
+
+        <!-- Main Editor + Preview Area -->
+        <main class="main-area" id="main-area" data-mode="split">
+          <!-- Editor Column -->
+          <section class="editor-column" id="editor-column" aria-label="Markdown 编辑器">
+            <!-- Frontmatter Bar -->
+            <div class="frontmatter-bar" id="frontmatter-bar">
+              <!-- Blog Frontmatter -->
+              <div id="fm-blog" class="fm-section">
+                <div class="fm-title-row">
+                  <input id="fm-title" class="fm-title-input" type="text" placeholder="输入文章标题…" autocomplete="off" />
+                  <div class="fm-title-actions">
+                    <button id="btn-rename-file" class="pill-btn" title="重命名 Markdown 文件">
+                      <span id="fm-filename-label">example.md</span>
+                    </button>
+                    <button id="btn-toggle-fm" class="icon-btn-sm" title="折叠/展开元数据" aria-label="折叠元数据">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round">
+                        <polyline points="18 15 12 9 6 15" />
+                      </svg>
+                    </button>
+                    <button id="btn-delete-doc" class="icon-btn-sm danger" title="删除当前文档" aria-label="删除当前文档">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <div id="fm-blog-fields" class="fm-grid">
+                  <label class="fm-field fm-desc">
+                    <span>简介</span>
+                    <input id="fm-description" type="text" placeholder="一句话概括文章内容（用于列表与 SEO）" autocomplete="off" />
+                  </label>
+                  <label class="fm-field fm-date">
+                    <span>日期</span>
+                    <input id="fm-pubDate" type="date" />
+                  </label>
+                  <label class="fm-field fm-cat">
+                    <span>分类</span>
+                    <input id="fm-category" type="text" list="category-suggestions" placeholder="旅行 / 日常 / 游戏" autocomplete="off" />
+                    <datalist id="category-suggestions"></datalist>
+                  </label>
+                  <div class="fm-field fm-tags">
+                    <span>标签</span>
+                    <div class="tags-input-wrap" id="tags-wrap">
+                      <div id="tag-chips" class="tag-chips"></div>
+                      <input id="fm-tag-input" type="text" list="tag-suggestions" placeholder="回车添加标签…" autocomplete="off" />
+                      <datalist id="tag-suggestions"></datalist>
+                    </div>
+                  </div>
+                </div>
+              </div>
+
+              <!-- Talk Frontmatter -->
+              <div id="fm-talk" class="fm-section hidden">
+                <div class="fm-title-row">
+                  <div class="fm-talk-meta">
+                    <span class="fm-chip-label">简单小句子</span>
+                    <input id="fm-talk-update" class="fm-inline-input mono" type="text" placeholder="YYYY-MM-DD-HH:mm" />
+                    <button id="btn-talk-now" class="pill-btn" title="更新为当前时间">设为现在</button>
+                    <input id="fm-talk-desc" class="fm-inline-input flex-1" type="text" placeholder="可选备注（description）…" />
+                  </div>
+                  <div class="fm-title-actions">
+                    <button id="btn-rename-talk" class="pill-btn" title="重命名文件">
+                      <span id="fm-talk-filename">talk.md</span>
+                    </button>
+                    <button id="btn-delete-talk" class="icon-btn-sm danger" title="删除当前说说" aria-label="删除当前说说">
+                      <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round">
+                        <polyline points="3 6 5 6 21 6" />
+                        <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6m3 0V4a1 1 0 0 1 1-1h6a1 1 0 0 1 1 1v2" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <!-- Editor Formatting & Quick-Insert Toolbar -->
+            <div class="editor-toolbar" role="toolbar" aria-label="写作工具栏">
+              <div class="tb-group tb-group-pill">
+                <button class="tb-btn" data-action="h2" title="二级标题">H2</button>
+                <button class="tb-btn" data-action="h3" title="三级标题">H3</button>
+                <button class="tb-btn" data-action="bold" title="粗体 (⌘B)"><strong>B</strong></button>
+                <button class="tb-btn" data-action="italic" title="斜体 (⌘I)"><em>I</em></button>
+                <button class="tb-btn" data-action="quote" title="引用块">”</button>
+                <button class="tb-btn" data-action="code" title="代码块">&lt;/&gt;</button>
+                <button class="tb-btn" data-action="link" title="插入链接 (⌘K)">链接</button>
+                <button class="tb-btn" data-action="table" title="插入表格">表格</button>
+              </div>
+
+              <div class="tb-group tb-group-highlight">
+                <button id="btn-insert-image" class="tb-btn tb-btn-feature" title="上传图片到本文资源目录并立即插入（也支持 Ctrl+V 粘贴截图或拖拽到编辑区）">
+                  <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                    <rect x="3" y="3" width="18" height="18" rx="2.5" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <polyline points="21 15 16 10 5 21" />
+                  </svg>
+                  <span>插图</span>
+                </button>
+                <button id="btn-open-gallery" class="tb-btn" title="管理本文资源目录 / 引用已上传图片">
+                  <span>图库</span>
+                  <span id="toolbar-doc-img-count" class="mini-count hidden">0</span>
+                </button>
+                <button id="btn-asset-dir-badge" class="tb-btn tb-btn-path mono" title="当前文章图片存放目录（点击修改或先上传图片）">
+                  <span id="toolbar-asset-dir">blog/</span>
+                </button>
+                <label class="webp-toggle" title="上传 PNG/JPG 时自动转 WebP 并限制最大宽度 1920px，减轻 Git 仓库体积">
+                  <input id="chk-optimize-img" type="checkbox" checked />
+                  <span>WebP</span>
+                </label>
+              </div>
+
+              <div class="tb-group tb-group-highlight">
+                <button class="tb-btn tb-btn-math" data-action="math-inline" title="行内公式 $...$ (⌘M)">$ 行内</button>
+                <button class="tb-btn tb-btn-math" data-action="math-block" title="独立公式块 $$...$$ (⌘⇧M)">$$ 块级</button>
+                <button id="btn-latex-palette" class="tb-btn tb-btn-feature" title="打开 LaTeX 常用公式速插面板 (⌘L)" aria-expanded="false">
+                  <span>∑ 公式面板</span>
+                </button>
+              </div>
+
+              <div class="tb-right">
+                <span id="editor-stats" class="editor-stats">0 字</span>
+              </div>
+            </div>
+
+            <!-- Collapsible LaTeX Quick Palette -->
+            <div id="latex-palette" class="latex-palette hidden" role="region" aria-label="LaTeX 速插面板">
+              <div class="latex-palette-header">
+                <div class="latex-tabs" id="latex-tabs">
+                  <button class="ltab is-active" data-cat="common">常用结构</button>
+                  <button class="ltab" data-cat="env">多行 / 矩阵</button>
+                  <button class="ltab" data-cat="pl">逻辑 / PL</button>
+                  <button class="ltab" data-cat="symbols">希腊 / 符号</button>
+                </div>
+                <span class="latex-tip">光标已在 $…$ 内时自动免重复包裹</span>
+                <button id="btn-close-latex" class="icon-btn-sm" aria-label="关闭公式面板">✕</button>
+              </div>
+              <div id="latex-grid" class="latex-grid"></div>
+            </div>
+
+            <!-- Textarea + Drag/Drop Overlay -->
+            <div class="editor-stage" id="editor-stage">
+              <textarea
+                id="md-editor"
+                class="md-editor"
+                spellcheck="false"
+                placeholder="开始写作…&#10;&#10;• 直接 Ctrl+V 粘贴截图，或拖入本地图片即可自动优化并插入&#10;• 使用 $E = mc^2$ 行内公式，或 $$...$$ 块级 LaTeX 公式&#10;• 按 Ctrl+L 唤出 LaTeX 公式速插面板，Ctrl+S 保存"
+              ></textarea>
+              <div id="drop-overlay" class="drop-overlay hidden" aria-hidden="true">
+                <div class="drop-card">
+                  <svg width="32" height="32" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round">
+                    <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                    <polyline points="17 8 12 3 7 8" />
+                    <line x1="12" y1="3" x2="12" y2="15" />
+                  </svg>
+                  <p>松开鼠标，立即上传并插入图片</p>
+                  <span>支持多张 PNG / JPG / WebP / GIF / SVG</span>
+                </div>
+              </div>
+            </div>
+          </section>
+
+          <!-- Draggable Split Divider -->
+          <div id="split-resizer" class="split-resizer" role="separator" aria-orientation="vertical" title="拖动调整编辑区与预览区宽度"></div>
+
+          <!-- Instant Live Preview Column -->
+          <section class="preview-column" id="preview-column" aria-label="实时预览">
+            <div class="preview-subbar">
+              <span class="subbar-title">即时预览（Markdown + KaTeX）</span>
+              <div class="subbar-actions">
+                <span id="math-error-badge" class="math-error-badge hidden"></span>
+                <label class="sync-toggle" title="编辑与预览按比例同步滚动">
+                  <input id="chk-sync-scroll" type="checkbox" checked />
+                  <span>同步滚动</span>
+                </label>
+                <button id="btn-jump-astro" class="pill-btn" title="切换到 Astro 真实博客渲染页面">实景预览 ↗</button>
+              </div>
+            </div>
+            <div class="preview-scroll" id="preview-scroll">
+              <div class="preview-layout">
+                <article class="preview-card" id="preview-card">
+                  <div id="preview-meta" class="preview-meta"></div>
+                  <div id="preview-content" class="preview-prose"></div>
+                </article>
+                <aside id="preview-toc-wrap" class="preview-toc hidden" aria-label="目录预览">
+                  <div class="toc-heading">目录</div>
+                  <nav id="preview-toc-list" class="toc-list"></nav>
+                </aside>
+              </div>
+            </div>
+          </section>
+
+          <!-- Real Astro Dev Preview Column -->
+          <section class="astro-column hidden" id="astro-column" aria-label="Astro 实景预览">
+            <div class="preview-subbar astro-bar">
+              <div class="astro-nav-pills">
+                <button class="pill-btn is-active" id="astro-nav-current" data-astro-path="current">当前文档</button>
+                <button class="pill-btn" data-astro-path="/blog">文章列表</button>
+                <button class="pill-btn" data-astro-path="/talk">简单小句子</button>
+                <button class="pill-btn" data-astro-path="/photo">照片</button>
+                <button class="pill-btn" data-astro-path="/">首页</button>
+              </div>
+              <div class="subbar-actions">
+                <div class="viewport-group" role="group" aria-label="预览视口尺寸">
+                  <button class="vp-btn is-active" data-vp="desktop" title="桌面宽度">桌面</button>
+                  <button class="vp-btn" data-vp="tablet" title="平板宽度 (820px)">平板</button>
+                  <button class="vp-btn" data-vp="mobile" title="手机宽度 (390px)">手机</button>
+                </div>
+                <button id="btn-astro-reload" class="pill-btn" title="刷新实景预览">刷新</button>
+                <a id="btn-astro-open-tab" class="pill-btn" href="http://localhost:4321" target="_blank" rel="noreferrer">新窗口 ↗</a>
+              </div>
+            </div>
+            <div class="astro-stage" id="astro-stage">
+              <div id="astro-placeholder" class="astro-placeholder">
+                <div class="astro-placeholder-card">
+                  <h2 id="astro-placeholder-title">启动 Astro 实景预览</h2>
+                  <p id="astro-placeholder-desc">将在本地启动 <code>astro dev</code>（端口 4321），实时呈现包含毛玻璃卡片、壁纸、明暗主题与完整 LaTeX 排版的真实博客页面。</p>
+                  <button id="btn-start-astro-now" class="btn btn-primary">启动实景预览</button>
+                </div>
+              </div>
+              <iframe id="astro-iframe" class="astro-iframe hidden" title="Astro 实时博客预览"></iframe>
+            </div>
+          </section>
+        </main>
+      </div>
+    </div>
+
+    <!-- Hidden file inputs -->
+    <input id="file-input-images" type="file" accept="image/*" multiple class="hidden" />
+    <input id="file-input-preupload" type="file" accept="image/*" multiple class="hidden" />
+    <input id="file-input-album" type="file" accept="image/*" multiple class="hidden" />
+
+    <!-- New Document Modal -->
+    <div id="modal-new-doc" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-new-title">
+      <div class="modal-card">
+        <div class="modal-header">
+          <h2 id="modal-new-title">新建博客文章</h2>
+          <button class="icon-btn-sm modal-close" data-close="modal-new-doc" aria-label="关闭">✕</button>
+        </div>
+        <form id="form-new-doc" class="modal-body">
+          <div id="new-blog-fields" class="form-stack">
+            <label class="form-group">
+              <span>文章标题 *</span>
+              <input id="new-title" type="text" required placeholder="例如：仙台秋日散步记录" autocomplete="off" />
+            </label>
+            <label class="form-group">
+              <span>文件名（将保存至 src/content/blog/）</span>
+              <input id="new-filename" type="text" placeholder="留空则按日期或标题自动生成 .md" autocomplete="off" />
+            </label>
+            <label class="form-group">
+              <span>文章简介</span>
+              <input id="new-description" type="text" placeholder="一句话概括文章内容（留空默认同标题）" autocomplete="off" />
+            </label>
+            <div class="form-row-2">
+              <label class="form-group">
+                <span>分类</span>
+                <input id="new-category" type="text" list="category-suggestions" placeholder="旅行 / 日常 / 游戏" autocomplete="off" />
+              </label>
+              <label class="form-group">
+                <span>起始模板</span>
+                <select id="new-template">
+                  <option value="blank">空白文章</option>
+                  <option value="life">图文游记 / 生活记录</option>
+                  <option value="math">公式 / 技术随笔（含 LaTeX 示例）</option>
+                </select>
+              </label>
+            </div>
+          </div>
+
+          <div id="new-talk-fields" class="form-stack hidden">
+            <label class="form-group">
+              <span>文件名（将保存至 src/content/talk/）</span>
+              <input id="new-talk-filename" type="text" placeholder="例如：2026-12-31-随想.md" autocomplete="off" />
+            </label>
+            <label class="form-group">
+              <span>发布时间 (update)</span>
+              <input id="new-talk-update" type="text" class="mono" />
+            </label>
+            <label class="form-group">
+              <span>正文内容</span>
+              <textarea id="new-talk-body" rows="4" placeholder="写点碎碎念吧，支持插图和 $LaTeX$ …"></textarea>
+            </label>
+          </div>
+
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary modal-close" data-close="modal-new-doc">取消</button>
+            <button type="submit" class="btn btn-primary">创建并开始写作</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Publish to GitHub Modal -->
+    <div id="modal-publish" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-publish-title">
+      <div class="modal-card modal-lg">
+        <div class="modal-header">
+          <div>
+            <h2 id="modal-publish-title">快速发布到 GitHub</h2>
+            <p class="modal-subtitle" id="publish-repo-info">推送到 main 后，GitHub Actions 将自动构建并部署到线上博客</p>
+          </div>
+          <button class="icon-btn-sm modal-close" data-close="modal-publish" aria-label="关闭">✕</button>
+        </div>
+
+        <div class="modal-body publish-body">
+          <div class="git-summary-strip">
+            <div class="git-meta-pills">
+              <span class="meta-pill">分支: <strong id="git-branch">main</strong></span>
+              <span class="meta-pill" id="git-sync-pill">已同步</span>
+            </div>
+            <div class="git-strip-actions">
+              <button id="btn-git-refresh" class="pill-btn">刷新状态</button>
+              <button id="btn-git-pull" class="pill-btn" title="git pull --rebase">拉取远程</button>
+              <button id="btn-test-build" class="pill-btn" title="执行 npm run build 验证静态构建">测试构建</button>
+            </div>
+          </div>
+
+          <div class="publish-section">
+            <div class="section-head">
+              <span>待发布变更 (<strong id="git-file-count">0</strong>)</span>
+              <label class="inline-check">
+                <input id="chk-select-all-files" type="checkbox" checked />
+                <span>全选</span>
+              </label>
+            </div>
+            <div id="git-files-list" class="git-files-list"></div>
+            <pre id="git-diff-box" class="git-diff-box hidden"></pre>
+          </div>
+
+          <div class="publish-section">
+            <div class="section-head">
+              <label for="commit-message">Commit 说明</label>
+              <div class="prefix-chips">
+                <button type="button" class="chip-btn" data-prefix="post: ">post:</button>
+                <button type="button" class="chip-btn" data-prefix="talk: ">talk:</button>
+                <button type="button" class="chip-btn" data-prefix="photo: ">photo:</button>
+                <button type="button" class="chip-btn" data-prefix="fix: ">fix:</button>
+              </div>
+            </div>
+            <input id="commit-message" class="commit-input" type="text" placeholder="例如：post: 发布《我的新文章》" />
+            <label class="inline-check mt-8">
+              <input id="chk-build-before-push" type="checkbox" />
+              <span>推送前自动执行 <code>astro build</code> 检查（确保线上构建零报错）</span>
+            </label>
+          </div>
+
+          <div id="publish-result" class="publish-result hidden"></div>
+
+          <details class="recent-commits">
+            <summary>最近提交记录</summary>
+            <ul id="recent-commits-list" class="commits-list"></ul>
+          </details>
+        </div>
+
+        <div class="modal-footer">
+          <button type="button" class="btn btn-secondary modal-close" data-close="modal-publish">关闭</button>
+          <button type="button" id="btn-do-publish" class="btn btn-primary">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M12 19V5M5 12l7-7 7 7" />
+            </svg>
+            <span id="btn-do-publish-text">提交并推送到 GitHub</span>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- Rename File Modal -->
+    <div id="modal-rename" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-rename-title">
+      <div class="modal-card modal-sm">
+        <div class="modal-header">
+          <h2 id="modal-rename-title">重命名文件</h2>
+          <button class="icon-btn-sm modal-close" data-close="modal-rename" aria-label="关闭">✕</button>
+        </div>
+        <form id="form-rename" class="modal-body">
+          <label class="form-group">
+            <span>新文件名（含 .md 后缀）</span>
+            <input id="rename-input" type="text" required autocomplete="off" />
+          </label>
+          <p class="panel-hint">文件名决定了博客文章的访问路径（如 <code>/blog/文件名</code>）。</p>
+          <div class="modal-footer">
+            <button type="button" class="btn btn-secondary modal-close" data-close="modal-rename">取消</button>
+            <button type="submit" class="btn btn-primary">确认重命名</button>
+          </div>
+        </form>
+      </div>
+    </div>
+
+    <!-- Image Lightbox -->
+    <div id="img-lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="查看大图">
+      <button id="lightbox-close" class="lightbox-close" aria-label="关闭大图">✕</button>
+      <img id="lightbox-img" src="" alt="" />
+      <p id="lightbox-caption" class="lightbox-caption"></p>
+    </div>
+
+    <!-- Toast Stack -->
+    <div id="toast-stack" class="toast-stack" aria-live="polite"></div>
+
+    <script src="/vendor/katex/katex.min.js"></script>
+    <script src="/vendor/marked/marked.umd.js"></script>
+    <script src="/app.js"></script>
+  </body>
+</html>

@@ -59,3 +59,13 @@ html {
   scrollbar-color: color-mix(in srgb, var(--c-fg) 25%, transparent) transparent;
 }
 
+/* KaTeX 数学公式排版优化 */
+.katex-display {
+  overflow-x: auto;
+  overflow-y: hidden;
+  padding: 0.4rem 0;
+}
+
+.katex {
+  font-size: 1.05em;
+}

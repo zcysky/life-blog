@@ -25,21 +25,28 @@
   },
   "scripts": {
     "dev": "astro dev",
+    "studio": "node studio/server.mjs",
+    "editor": "node studio/server.mjs",
     "build": "astro build",
     "preview": "astro preview",
     "sync": "astro sync",
     "astro": "astro"
   },
   "dependencies": {
+    "@astrojs/markdown-remark": "^7.2.2",
     "@astrojs/rss": "^4.0.19",
     "@astrojs/sitemap": "^3.7.3",
     "@tailwindcss/typography": "^0.5.20",
     "@tailwindcss/vite": "^4.3.3",
     "astro": "^7.1.6",
+    "katex": "^0.19.6",
+    "rehype-katex": "^7.0.1",
+    "remark-math": "^6.0.0",
     "sharp": "^0.35.3",
     "tailwindcss": "^4.3.3"
   },
   "devDependencies": {
-    "@types/node": "^26.1.1"
+    "@types/node": "^26.1.1",
+    "marked": "^18.4.5"
   }
 }
