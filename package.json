@@ -47,6 +47,7 @@
   },
   "devDependencies": {
     "@types/node": "^26.1.1",
-    "marked": "^18.4.5"
+    "marked": "^18.4.5",
+    "modern-screenshot": "^4.7.0"
   }
 }

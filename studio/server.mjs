@@ -39,6 +39,7 @@ const PATHS = {
   public: path.join(ROOT, 'public'),
   katex: path.join(ROOT, 'node_modules', 'katex', 'dist'),
   marked: path.join(ROOT, 'node_modules', 'marked', 'lib'),
+  modernScreenshot: path.join(ROOT, 'node_modules', 'modern-screenshot', 'dist'),
 };
 
 const MIME_TYPES = {
@@ -1576,6 +1577,9 @@ const server = http.createServer(async (req, res) => {
     }
     if (pathname === '/vendor/marked/marked.umd.js') {
       return await serveFile(res, safeResolve(PATHS.marked, 'marked.umd.js'), 'public, max-age=3600');
+    }
+    if (pathname === '/vendor/modern-screenshot/index.js') {
+      return await serveFile(res, safeResolve(PATHS.modernScreenshot, 'index.js'), 'public, max-age=3600');
     }
 
     // Serve blog public images & src/assets so relative/root markdown images render natively

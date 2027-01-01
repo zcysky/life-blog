@@ -5,7 +5,7 @@
     <meta name="viewport" content="width=device-width, initial-scale=1" />
     <title>life-blog Studio — 本地写作与发布工坊</title>
     <meta name="description" content="sky's life blog 本地可视化 Markdown / LaTeX 编辑器，支持快速插图、实时预览与一键发布到 GitHub。" />
-    <link rel="icon" type="image/png" href="/project-public/favicon.png" />
+    <link rel="icon" type="image/png" href="/project-public/favicon.png?v=2" />
     <link rel="stylesheet" href="/vendor/katex/katex.min.css" />
     <link rel="stylesheet" href="/styles.css" />
     <script>
@@ -63,6 +63,14 @@
             <svg class="icon-moon" width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
             </svg>
+          </button>
+          <button id="btn-export-long" class="btn btn-secondary" title="将当前文章导出为手机宽度长图（适合发朋友圈 / QQ动态）">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <rect x="6" y="2" width="12" height="20" rx="2.5" />
+              <line x1="10" y1="18" x2="14" y2="18" />
+              <path d="M9.5 9.5 12 12l2.5-2.5M12 6.5V12" />
+            </svg>
+            <span>导出长图</span>
           </button>
           <button id="btn-save" class="btn btn-secondary" title="保存当前文档 (⌘S / Ctrl+S)">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
@@ -359,6 +367,7 @@
                   <input id="chk-sync-scroll" type="checkbox" checked />
                   <span>同步滚动</span>
                 </label>
+                <button id="btn-preview-export-long" class="pill-btn" title="导出手机宽度长图发朋友圈/QQ动态">导出长图</button>
                 <button id="btn-jump-astro" class="pill-btn" title="切换到 Astro 真实博客渲染页面">实景预览 ↗</button>
               </div>
             </div>
@@ -571,6 +580,88 @@
       </div>
     </div>
 
+    <!-- Export Mobile Long Image Modal -->
+    <div id="modal-export-long" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-export-long-title">
+      <div class="modal-card modal-export-long">
+        <div class="modal-header">
+          <div>
+            <h2 id="modal-export-long-title">导出手机长图</h2>
+            <p class="modal-subtitle">专为朋友圈 / QQ 动态优化的竖版长图排版，支持公式与插图</p>
+          </div>
+          <button class="icon-btn-sm modal-close" data-close="modal-export-long" aria-label="关闭">✕</button>
+        </div>
+
+        <div class="export-long-toolbar">
+          <label class="export-ctrl">
+            <span>风格</span>
+            <select id="export-theme">
+              <option value="paper" selected>浅色纸感</option>
+              <option value="gradient">清新渐变</option>
+              <option value="dark">静谧深色</option>
+            </select>
+          </label>
+          <label class="export-ctrl">
+            <span>宽度</span>
+            <select id="export-width">
+              <option value="390" selected>390px（标准手机）</option>
+              <option value="430">430px（大屏手机）</option>
+              <option value="360">360px（紧凑竖屏）</option>
+            </select>
+          </label>
+          <label class="export-ctrl">
+            <span>清晰度</span>
+            <select id="export-scale">
+              <option value="2" selected>2× 高清（推荐）</option>
+              <option value="3">3× 超清</option>
+            </select>
+          </label>
+          <label class="export-ctrl">
+            <span>格式</span>
+            <select id="export-format">
+              <option value="png" selected>PNG（无损）</option>
+              <option value="jpeg">JPG（体积更小）</option>
+            </select>
+          </label>
+          <label class="inline-check">
+            <input id="export-show-footer" type="checkbox" checked />
+            <span>底部签名</span>
+          </label>
+          <span id="export-dim-info" class="export-dim-info mono">计算尺寸中…</span>
+        </div>
+
+        <div class="export-preview-stage" id="export-preview-stage">
+          <div id="export-poster-root" class="export-poster is-paper" style="width: 390px;">
+            <div class="export-poster-card">
+              <header id="export-poster-meta" class="export-poster-meta"></header>
+              <div id="export-poster-body" class="export-poster-body preview-prose"></div>
+              <footer id="export-poster-footer" class="export-poster-footer"></footer>
+            </div>
+          </div>
+        </div>
+
+        <div class="modal-footer export-long-footer">
+          <button type="button" class="btn btn-secondary modal-close" data-close="modal-export-long">关闭</button>
+          <div class="export-long-actions">
+            <button type="button" id="btn-copy-long-img" class="btn btn-secondary" title="复制图片到剪贴板，可直接粘贴到微信/QQ">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <rect x="9" y="9" width="13" height="13" rx="2" />
+                <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" />
+              </svg>
+              <span id="btn-copy-long-text">复制图片</span>
+            </button>
+            <button type="button" id="btn-download-long-img" class="btn btn-primary">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4" />
+                <polyline points="7 10 12 15 17 10" />
+                <line x1="12" y1="15" x2="12" y2="3" />
+              </svg>
+              <span id="btn-download-long-text">下载长图</span>
+            </button>
+          </div>
+        </div>
+      </div>
+    </div>
+
     <!-- Image Lightbox -->
     <div id="img-lightbox" class="lightbox hidden" role="dialog" aria-modal="true" aria-label="查看大图">
       <button id="lightbox-close" class="lightbox-close" aria-label="关闭大图">✕</button>
@@ -583,6 +674,7 @@
 
     <script src="/vendor/katex/katex.min.js"></script>
     <script src="/vendor/marked/marked.umd.js"></script>
+    <script src="/vendor/modern-screenshot/index.js"></script>
     <script src="/app.js"></script>
   </body>
 </html>

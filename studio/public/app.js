@@ -242,6 +242,8 @@
     btnAstroOpenTab: $('btn-astro-open-tab'),
 
     btnTheme: $('btn-theme'),
+    btnExportLong: $('btn-export-long'),
+    btnPreviewExportLong: $('btn-preview-export-long'),
     btnSave: $('btn-save'),
     btnPublishOpen: $('btn-publish-open'),
 
@@ -288,6 +290,23 @@
     modalRename: $('modal-rename'),
     formRename: $('form-rename'),
     renameInput: $('rename-input'),
+
+    // Export Long Image Modal
+    modalExportLong: $('modal-export-long'),
+    exportTheme: $('export-theme'),
+    exportWidth: $('export-width'),
+    exportScale: $('export-scale'),
+    exportFormat: $('export-format'),
+    exportShowFooter: $('export-show-footer'),
+    exportDimInfo: $('export-dim-info'),
+    exportPosterRoot: $('export-poster-root'),
+    exportPosterMeta: $('export-poster-meta'),
+    exportPosterBody: $('export-poster-body'),
+    exportPosterFooter: $('export-poster-footer'),
+    btnCopyLongImg: $('btn-copy-long-img'),
+    btnCopyLongText: $('btn-copy-long-text'),
+    btnDownloadLongImg: $('btn-download-long-img'),
+    btnDownloadLongText: $('btn-download-long-text'),
 
     // Lightbox & Toasts
     imgLightbox: $('img-lightbox'),
@@ -1728,6 +1747,201 @@
     els.lightboxImg.src = '';
   }
 
+  // ────────────────────────── Mobile Long Image Export ──────────────────────────
+
+  function updateExportPosterDimensions() {
+    const poster = els.exportPosterRoot;
+    const width = Math.round(poster.offsetWidth || Number(els.exportWidth.value) || 390);
+    const height = Math.round(poster.offsetHeight || 0);
+    const reqScale = Number(els.exportScale.value) || 2;
+    const maxPx = 16000;
+    const effectiveScale = height * reqScale > maxPx ? Math.max(1, Math.floor((maxPx / height) * 10) / 10) : reqScale;
+    const outW = Math.round(width * effectiveScale);
+    const outH = Math.round(height * effectiveScale);
+    const clampedHint = effectiveScale < reqScale ? `（超长自动适配 ${effectiveScale}×）` : '';
+    els.exportDimInfo.textContent = `${outW} × ${outH} px${clampedHint}`;
+  }
+
+  function renderExportPoster() {
+    if (!state.currentDoc) return;
+
+    const theme = els.exportTheme.value || 'paper';
+    const width = Number(els.exportWidth.value) || 390;
+    const showFooter = els.exportShowFooter.checked;
+
+    els.exportPosterRoot.className = `export-poster is-${theme}`;
+    els.exportPosterRoot.style.width = `${width}px`;
+
+    const isBlog = state.currentDoc.type === 'blog';
+    const fm = state.currentDoc.frontmatter || {};
+    const title = isBlog ? (els.fmTitle.value.trim() || fm.title || '无标题文章') : '';
+    const desc = isBlog ? (els.fmDescription.value.trim() || fm.description || '') : (els.fmTalkDesc.value.trim() || fm.description || '');
+    const dateStr = isBlog ? (els.fmPubDate.value.trim() || fm.pubDate || '') : (els.fmTalkUpdate.value.trim() || fm.update || '');
+    const cat = isBlog ? (els.fmCategory.value.trim() || fm.category || '') : '简单小句子';
+    const tags = isBlog && Array.isArray(fm.tags) ? fm.tags : [];
+
+    if (isBlog) {
+      const tagsHtml = tags.length
+        ? `<div class="ep-tags">${tags.map((t) => `<span class="ep-tag">#${escapeHtml(t)}</span>`).join('')}</div>`
+        : '';
+      els.exportPosterMeta.innerHTML = `
+        <div class="ep-kicker-row">
+          ${cat ? `<span class="ep-cat">${escapeHtml(cat)}</span>` : '<span></span>'}
+          ${dateStr ? `<time class="ep-date">${escapeHtml(dateStr)}</time>` : ''}
+        </div>
+        <h1 class="ep-title">${escapeHtml(title)}</h1>
+        ${desc ? `<p class="ep-desc">${escapeHtml(desc)}</p>` : ''}
+        ${tagsHtml}
+      `;
+    } else {
+      els.exportPosterMeta.innerHTML = `
+        <div class="ep-kicker-row">
+          <span class="ep-cat">简单小句子</span>
+          ${dateStr ? `<time class="ep-date">${escapeHtml(dateStr)}</time>` : ''}
+        </div>
+        ${desc ? `<p class="ep-desc">${escapeHtml(desc)}</p>` : ''}
+      `;
+    }
+
+    const body = els.mdEditor.value || '';
+    const { html } = renderMarkdownWithKatex(body);
+    els.exportPosterBody.innerHTML = html;
+
+    const imgs = Array.from(els.exportPosterBody.querySelectorAll('img'));
+    imgs.forEach((img) => {
+      const orig = img.getAttribute('src');
+      const resolved = resolvePreviewImageSrc(orig);
+      if (resolved !== orig) img.setAttribute('src', resolved);
+      img.loading = 'eager';
+      img.decoding = 'sync';
+      img.addEventListener('load', updateExportPosterDimensions, { once: true });
+      img.addEventListener('error', updateExportPosterDimensions, { once: true });
+    });
+
+    if (showFooter) {
+      const st = countStats(body);
+      const siteName = state.site?.name || "sky's life blog";
+      const siteUrl = (state.site?.url || '').replace(/^https?:\/\//i, '').replace(/\/$/, '');
+      els.exportPosterFooter.classList.remove('hidden');
+      els.exportPosterFooter.innerHTML = `
+        <div class="ep-foot-brand">
+          <span class="ep-foot-name">✦ ${escapeHtml(siteName)}</span>
+          ${siteUrl ? `<span class="ep-foot-url">${escapeHtml(siteUrl)}</span>` : ''}
+        </div>
+        <span class="ep-foot-meta">${st.words} 字</span>
+      `;
+    } else {
+      els.exportPosterFooter.classList.add('hidden');
+      els.exportPosterFooter.innerHTML = '';
+    }
+
+    requestAnimationFrame(() => updateExportPosterDimensions());
+  }
+
+  function openExportLongModal() {
+    if (!state.currentDoc) {
+      toast('请先打开一篇文档', 'err');
+      return;
+    }
+    const isDark = document.documentElement.getAttribute('data-theme') === 'dark';
+    if (!els.modalExportLong.dataset.userPickedTheme) {
+      els.exportTheme.value = isDark ? 'dark' : 'paper';
+    }
+    openModal(els.modalExportLong);
+    renderExportPoster();
+  }
+
+  async function captureLongImageBlob(forceFormat = null) {
+    if (!window.modernScreenshot || typeof window.modernScreenshot.domToBlob !== 'function') {
+      throw new Error('长图导出组件未加载，请刷新页面重试');
+    }
+    const poster = els.exportPosterRoot;
+    const imgs = Array.from(poster.querySelectorAll('img'));
+    await Promise.all(
+      imgs.map(
+        (img) =>
+          img.complete
+            ? Promise.resolve()
+            : new Promise((resolve) => {
+                img.addEventListener('load', resolve, { once: true });
+                img.addEventListener('error', resolve, { once: true });
+                setTimeout(resolve, 6000);
+              }),
+      ),
+    );
+    if (document.fonts && document.fonts.ready) {
+      await document.fonts.ready;
+    }
+
+    const height = Math.round(poster.offsetHeight || 1);
+    const reqScale = Number(els.exportScale.value) || 2;
+    const maxPx = 16000;
+    const scale = height * reqScale > maxPx ? Math.max(1, Math.floor((maxPx / height) * 10) / 10) : reqScale;
+    const fmt = forceFormat || els.exportFormat.value || 'png';
+    const mime = fmt === 'jpeg' ? 'image/jpeg' : 'image/png';
+
+    const blob = await window.modernScreenshot.domToBlob(poster, {
+      scale,
+      type: mime,
+      quality: fmt === 'jpeg' ? 0.92 : 1,
+      timeout: 30000,
+    });
+    if (!blob) throw new Error('生成长图失败，请降低清晰度或改用 JPG 格式重试');
+    return { blob, fmt, scale };
+  }
+
+  async function handleExportLongImage(action) {
+    if (!state.currentDoc) return;
+    const isCopy = action === 'copy';
+    const btn = isCopy ? els.btnCopyLongImg : els.btnDownloadLongImg;
+    const label = isCopy ? els.btnCopyLongText : els.btnDownloadLongText;
+    const origText = label.textContent;
+
+    els.btnCopyLongImg.disabled = true;
+    els.btnDownloadLongImg.disabled = true;
+    label.textContent = isCopy ? '生成中…' : '导出中…';
+
+    try {
+      // Clipboard API requires image/png
+      const { blob, fmt } = await captureLongImageBlob(isCopy ? 'png' : null);
+
+      if (isCopy) {
+        if (!navigator.clipboard || typeof window.ClipboardItem === 'undefined') {
+          throw new Error('当前浏览器不支持直接复制图片，请点击「下载长图」');
+        }
+        await navigator.clipboard.write([new ClipboardItem({ 'image/png': blob })]);
+        toast('长图已复制到剪贴板，可直接粘贴发微信 / QQ', 'ok', 3200);
+      } else {
+        const rawTitle =
+          state.currentDoc.type === 'blog'
+            ? els.fmTitle.value.trim() || state.currentDoc.frontmatter?.title || state.currentDoc.relPath
+            : state.currentDoc.relPath.replace(/\.(md|mdx)$/i, '');
+        const safeName = String(rawTitle || 'blog')
+          .replace(/[\\/:*?"<>|]+/g, '-')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 60);
+        const ext = fmt === 'jpeg' ? 'jpg' : 'png';
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `${safeName}-长图.${ext}`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        setTimeout(() => URL.revokeObjectURL(url), 5000);
+        const sizeKB = Math.round(blob.size / 1024);
+        toast(`已导出长图（${sizeKB > 1024 ? `${(sizeKB / 1024).toFixed(1)} MB` : `${sizeKB} KB`}）`, 'ok', 3000);
+      }
+    } catch (err) {
+      toast(`导出失败: ${err.message}`, 'err', 4500);
+    } finally {
+      els.btnCopyLongImg.disabled = false;
+      els.btnDownloadLongImg.disabled = false;
+      label.textContent = origText;
+    }
+  }
+
   // ────────────────────────── Sidebar Tabs ──────────────────────────
 
   function setSidebarTab(tab) {
@@ -2398,11 +2612,24 @@
 
     els.btnDoPublish.addEventListener('click', executePublish);
 
+    // Export Mobile Long Image Controls
+    els.btnExportLong.addEventListener('click', openExportLongModal);
+    els.btnPreviewExportLong.addEventListener('click', openExportLongModal);
+    els.exportTheme.addEventListener('change', () => {
+      els.modalExportLong.dataset.userPickedTheme = '1';
+      renderExportPoster();
+    });
+    els.exportWidth.addEventListener('change', renderExportPoster);
+    els.exportScale.addEventListener('change', updateExportPosterDimensions);
+    els.exportShowFooter.addEventListener('change', renderExportPoster);
+    els.btnCopyLongImg.addEventListener('click', () => handleExportLongImage('copy'));
+    els.btnDownloadLongImg.addEventListener('click', () => handleExportLongImage('download'));
+
     // Modal close buttons & backdrop click
     document.querySelectorAll('.modal-close').forEach((btn) => {
       btn.addEventListener('click', () => closeModal($(btn.dataset.close)));
     });
-    [els.modalNewDoc, els.modalPublish, els.modalRename].forEach((m) => {
+    [els.modalNewDoc, els.modalPublish, els.modalRename, els.modalExportLong].forEach((m) => {
       m.addEventListener('click', (e) => {
         if (e.target === m) closeModal(m);
       });
@@ -2419,6 +2646,7 @@
       const mod = e.metaKey || e.ctrlKey;
       if (e.key === 'Escape') {
         if (!els.imgLightbox.classList.contains('hidden')) closeLightbox();
+        else if (!els.modalExportLong.classList.contains('hidden')) closeModal(els.modalExportLong);
         else if (!els.modalPublish.classList.contains('hidden')) closeModal(els.modalPublish);
         else if (!els.modalNewDoc.classList.contains('hidden')) closeModal(els.modalNewDoc);
         else if (!els.modalRename.classList.contains('hidden')) closeModal(els.modalRename);
