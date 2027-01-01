@@ -64,6 +64,14 @@
               <path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z" />
             </svg>
           </button>
+          <button id="btn-quick-talk" class="btn btn-accent-soft" title="快速发布一条「简单小句子」动态">
+            <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+              <path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z" />
+              <line x1="9" y1="10" x2="15" y2="10" />
+              <line x1="12" y1="7" x2="12" y2="13" />
+            </svg>
+            <span>发句子</span>
+          </button>
           <button id="btn-export-long" class="btn btn-secondary" title="将当前文章导出为手机宽度长图（适合发朋友圈 / QQ动态）">
             <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
               <rect x="6" y="2" width="12" height="20" rx="2.5" />
@@ -425,6 +433,7 @@
     <input id="file-input-preupload" type="file" accept="image/*" multiple class="hidden" />
     <input id="file-input-album" type="file" accept="image/*" multiple class="hidden" />
     <input id="file-input-wallpaper" type="file" accept="image/jpeg,image/png,image/webp,image/gif" multiple class="hidden" />
+    <input id="file-input-qt" type="file" accept="image/*" multiple class="hidden" />
 
     <!-- New Document Modal -->
     <div id="modal-new-doc" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-new-title">
@@ -577,6 +586,74 @@
             <button type="submit" class="btn btn-primary">确认重命名</button>
           </div>
         </form>
+      </div>
+    </div>
+
+    <!-- Quick Talk Publisher Modal -->
+    <div id="modal-quick-talk" class="modal-backdrop hidden" role="dialog" aria-modal="true" aria-labelledby="modal-quick-talk-title">
+      <div class="modal-card modal-quick-talk">
+        <div class="modal-header">
+          <div>
+            <h2 id="modal-quick-talk-title">简单小句子发布器</h2>
+            <p class="modal-subtitle">像发朋友圈一样随手记一句，自动生成时间与文件，可一键直推 GitHub</p>
+          </div>
+          <button class="icon-btn-sm modal-close" data-close="modal-quick-talk" aria-label="关闭">✕</button>
+        </div>
+
+        <div class="modal-body qt-body">
+          <textarea
+            id="qt-textarea"
+            class="qt-textarea"
+            rows="6"
+            placeholder="写点碎碎念、日常片段或灵感…&#10;支持 Markdown、LaTeX 公式，也可直接 Ctrl+V 粘贴配图（Ctrl+Enter 快速保存）"
+          ></textarea>
+
+          <div id="qt-img-strip" class="qt-img-strip hidden"></div>
+
+          <div class="qt-toolbar">
+            <button type="button" id="btn-qt-add-img" class="pill-btn">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" style="vertical-align: -2px; margin-right: 4px;">
+                <rect x="3" y="3" width="18" height="18" rx="2.5" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <polyline points="21 15 16 10 5 21" />
+              </svg>
+              添加配图
+            </button>
+            <span class="qt-hint">也可直接粘贴截图</span>
+            <span id="qt-char-count" class="qt-char-count mono">0 字</span>
+          </div>
+
+          <div class="qt-meta-row">
+            <label class="form-group">
+              <span>发布时间 (update)</span>
+              <div class="input-with-btn">
+                <input id="qt-update" type="text" class="mono" placeholder="2026-12-31-22:15" autocomplete="off" />
+                <button type="button" id="btn-qt-now" class="pill-btn">现在</button>
+              </div>
+            </label>
+            <label class="form-group">
+              <span>备注（可选）</span>
+              <input id="qt-desc" type="text" placeholder="留空即可，如：LA 深夜" autocomplete="off" />
+            </label>
+          </div>
+
+          <div id="qt-result" class="publish-result hidden"></div>
+        </div>
+
+        <div class="modal-footer export-long-footer">
+          <button type="button" class="btn btn-secondary modal-close" data-close="modal-quick-talk">取消</button>
+          <div class="export-long-actions">
+            <button type="button" id="btn-qt-save" class="btn btn-secondary">
+              <span id="btn-qt-save-text">保存到本地</span>
+            </button>
+            <button type="button" id="btn-qt-publish" class="btn btn-primary" title="保存并仅提交推送这条句子及其配图到 GitHub">
+              <svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M12 19V5M5 12l7-7 7 7" />
+              </svg>
+              <span id="btn-qt-publish-text">一键发布到 GitHub</span>
+            </button>
+          </div>
+        </div>
       </div>
     </div>
 

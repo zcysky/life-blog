@@ -242,6 +242,7 @@
     btnAstroOpenTab: $('btn-astro-open-tab'),
 
     btnTheme: $('btn-theme'),
+    btnQuickTalk: $('btn-quick-talk'),
     btnExportLong: $('btn-export-long'),
     btnPreviewExportLong: $('btn-preview-export-long'),
     btnSave: $('btn-save'),
@@ -251,6 +252,7 @@
     fileInputPreupload: $('file-input-preupload'),
     fileInputAlbum: $('file-input-album'),
     fileInputWallpaper: $('file-input-wallpaper'),
+    fileInputQt: $('file-input-qt'),
 
     // New Doc Modal
     modalNewDoc: $('modal-new-doc'),
@@ -290,6 +292,21 @@
     modalRename: $('modal-rename'),
     formRename: $('form-rename'),
     renameInput: $('rename-input'),
+
+    // Quick Talk Publisher Modal
+    modalQuickTalk: $('modal-quick-talk'),
+    qtTextarea: $('qt-textarea'),
+    qtImgStrip: $('qt-img-strip'),
+    btnQtAddImg: $('btn-qt-add-img'),
+    qtCharCount: $('qt-char-count'),
+    qtUpdate: $('qt-update'),
+    btnQtNow: $('btn-qt-now'),
+    qtDesc: $('qt-desc'),
+    qtResult: $('qt-result'),
+    btnQtSave: $('btn-qt-save'),
+    btnQtSaveText: $('btn-qt-save-text'),
+    btnQtPublish: $('btn-qt-publish'),
+    btnQtPublishText: $('btn-qt-publish-text'),
 
     // Export Long Image Modal
     modalExportLong: $('modal-export-long'),
@@ -1747,6 +1764,239 @@
     els.lightboxImg.src = '';
   }
 
+  // ────────────────────────── Quick Talk Publisher ──────────────────────────
+
+  const qtState = {
+    draftRelPath: '',
+    uploadedImages: [], // [{ url, relPath, repoPath, markdown, name }]
+    busy: false,
+    uploading: false,
+  };
+
+  function ensureQuickTalkRelPath() {
+    if (qtState.draftRelPath) return qtState.draftRelPath;
+    const updateStr = els.qtUpdate.value.trim() || nowTalkStr();
+    const baseSlug = updateStr.replace(/[:\s]+/g, '-').replace(/[^\w\u4e00-\u9fff-]/g, '') || `talk-${Date.now()}`;
+    const existingNames = new Set((state.posts.talk || []).map((p) => p.relPath));
+    let relPath = `${baseSlug}.md`;
+    let suffix = 2;
+    while (existingNames.has(relPath)) {
+      relPath = `${baseSlug}-${suffix++}.md`;
+    }
+    qtState.draftRelPath = relPath;
+    return relPath;
+  }
+
+  function resetQuickTalkComposer() {
+    qtState.draftRelPath = '';
+    qtState.uploadedImages = [];
+    els.qtTextarea.value = '';
+    els.qtDesc.value = '';
+    els.qtUpdate.value = nowTalkStr();
+    els.qtResult.classList.add('hidden');
+    els.qtResult.innerHTML = '';
+    renderQtAttachments();
+    updateQtCharCount();
+  }
+
+  function updateQtCharCount() {
+    const st = countStats(els.qtTextarea.value);
+    const parts = [`${st.words} 字`];
+    if (st.imgs) parts.push(`${st.imgs} 图`);
+    els.qtCharCount.textContent = parts.join(' · ');
+  }
+
+  function insertTextIntoQtTextarea(insertion) {
+    const ta = els.qtTextarea;
+    const start = ta.selectionStart ?? ta.value.length;
+    const end = ta.selectionEnd ?? ta.value.length;
+    const before = ta.value.slice(0, start);
+    const after = ta.value.slice(end);
+    const needLeadNewline = before.length > 0 && !before.endsWith('\n');
+    const needTrailNewline = after.length > 0 && !after.startsWith('\n');
+    const full = `${needLeadNewline ? '\n' : ''}${insertion}${needTrailNewline ? '\n' : ''}`;
+    ta.focus();
+    ta.setRangeText(full, start, end, 'end');
+    updateQtCharCount();
+  }
+
+  function renderQtAttachments() {
+    els.qtImgStrip.innerHTML = '';
+    if (!qtState.uploadedImages.length) {
+      els.qtImgStrip.classList.add('hidden');
+      return;
+    }
+    els.qtImgStrip.classList.remove('hidden');
+    qtState.uploadedImages.forEach((img, idx) => {
+      const item = document.createElement('div');
+      item.className = 'qt-img-item';
+      item.innerHTML = `
+        <img src="${escapeHtml(img.url)}" alt="${escapeHtml(img.name || 'image')}" title="${escapeHtml(img.repoPath)}" />
+        <button type="button" class="qt-img-remove" title="删除此图片文件并移除链接">✕</button>
+      `;
+      item.querySelector('img').addEventListener('click', () => openLightbox(img.url, img.repoPath));
+      item.querySelector('.qt-img-remove').addEventListener('click', async () => {
+        try {
+          await api(`/api/images?source=assets&relPath=${encodeURIComponent(img.relPath)}`, { method: 'DELETE' });
+          // Remove corresponding markdown link from textarea
+          if (img.markdown) {
+            els.qtTextarea.value = els.qtTextarea.value
+              .replace(img.markdown, '')
+              .replace(/\n{3,}/g, '\n\n')
+              .trim();
+          }
+          qtState.uploadedImages.splice(idx, 1);
+          renderQtAttachments();
+          updateQtCharCount();
+          refreshGitBadge();
+          toast('已删除配图', 'ok', 1800);
+        } catch (err) {
+          toast(`删除配图失败: ${err.message}`, 'err');
+        }
+      });
+      els.qtImgStrip.appendChild(item);
+    });
+  }
+
+  async function uploadAndInsertQtImages(files) {
+    const imageFiles = Array.from(files || []).filter((f) => f && f.type && f.type.startsWith('image/'));
+    if (!imageFiles.length) return;
+
+    const relPath = ensureQuickTalkRelPath();
+    const assetDir = `talk/${relPath.replace(/\.(md|mdx)$/i, '')}`;
+
+    qtState.uploading = true;
+    els.btnQtAddImg.disabled = true;
+
+    try {
+      const mdLines = [];
+      for (const file of imageFiles) {
+        const up = await api('/api/images/upload', {
+          method: 'POST',
+          headers: {
+            'Content-Type': file.type || 'image/png',
+            'x-filename': encodeURIComponent(file.name || `paste-${Date.now()}.png`),
+            'x-optimize': els.chkOptimizeImg.checked ? '1' : '0',
+            'x-doc-type': 'talk',
+            'x-doc-path': encodeURIComponent(relPath),
+            'x-asset-dir': encodeURIComponent(assetDir),
+          },
+          body: file,
+        });
+        qtState.uploadedImages.push({
+          url: up.url,
+          relPath: up.relPath,
+          repoPath: up.repoPath,
+          markdown: up.markdown,
+          name: up.fileName,
+        });
+        if (up.markdown) mdLines.push(up.markdown);
+      }
+
+      if (mdLines.length) {
+        insertTextIntoQtTextarea(mdLines.join('\n\n'));
+        renderQtAttachments();
+        refreshGitBadge();
+        toast(`已存入 src/assets/${assetDir}/ 并插入链接`, 'ok', 2400);
+      }
+    } catch (err) {
+      toast(`图片上传失败: ${err.message}`, 'err', 4000);
+    } finally {
+      qtState.uploading = false;
+      els.btnQtAddImg.disabled = false;
+    }
+  }
+
+  function openQuickTalkModal() {
+    if (!qtState.draftRelPath) {
+      els.qtUpdate.value = nowTalkStr();
+    }
+    els.qtResult.classList.add('hidden');
+    openModal(els.modalQuickTalk);
+    renderQtAttachments();
+    updateQtCharCount();
+    setTimeout(() => els.qtTextarea.focus(), 40);
+  }
+
+  async function submitQuickTalk(andPublish) {
+    if (qtState.busy || qtState.uploading) return;
+    const text = els.qtTextarea.value.trim();
+    if (!text) {
+      toast('先写点内容或粘贴一张图吧', 'err');
+      els.qtTextarea.focus();
+      return;
+    }
+
+    qtState.busy = true;
+    els.btnQtSave.disabled = true;
+    els.btnQtPublish.disabled = true;
+    els.btnQtSaveText.textContent = andPublish ? '保存到本地' : '保存中…';
+    els.btnQtPublishText.textContent = andPublish ? '发布推送中…' : '一键发布到 GitHub';
+    els.qtResult.classList.add('hidden');
+
+    try {
+      const updateStr = els.qtUpdate.value.trim() || nowTalkStr();
+      const desc = els.qtDesc.value.trim();
+      const relPath = ensureQuickTalkRelPath();
+      const uploadedRepoPaths = qtState.uploadedImages.map((img) => img.repoPath).filter(Boolean);
+
+      const created = await api('/api/post', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          type: 'talk',
+          relPath,
+          frontmatter: {
+            update: updateStr,
+            ...(desc ? { description: desc } : {}),
+          },
+          body: text,
+        }),
+      });
+
+      const createdRepoPath = `src/content/talk/${created.relPath}`;
+
+      if (andPublish) {
+        const plainExcerpt = text
+          .replace(/!\[.*?\]\(.*?\)/g, '')
+          .replace(/[#*`>\[\]()]/g, '')
+          .replace(/\s+/g, ' ')
+          .trim()
+          .slice(0, 28);
+        const commitMsg = `talk: ${plainExcerpt || updateStr}`;
+        await api('/api/git/publish', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({
+            message: commitMsg,
+            files: [createdRepoPath, ...uploadedRepoPaths],
+            runBuildCheck: false,
+          }),
+        });
+        toast('小句子已保存并推送到 GitHub ✨', 'ok', 3500);
+      } else {
+        toast(`已保存小句子：${created.relPath}`, 'ok', 2800);
+      }
+
+      resetQuickTalkComposer();
+      closeModal(els.modalQuickTalk);
+      await Promise.all([loadPosts('talk'), refreshGitBadge()]);
+      setSidebarTab('talk');
+      await openDocument('talk', created.relPath, true);
+    } catch (err) {
+      els.qtResult.className = 'publish-result is-err';
+      els.qtResult.innerHTML = `<strong>${andPublish ? '发布失败' : '保存失败'}</strong><pre>${escapeHtml(err.message)}</pre>`;
+      els.qtResult.classList.remove('hidden');
+      toast(err.message, 'err', 4500);
+    } finally {
+      qtState.busy = false;
+      els.btnQtSave.disabled = false;
+      els.btnQtPublish.disabled = false;
+      els.btnQtSaveText.textContent = '保存到本地';
+      els.btnQtPublishText.textContent = '一键发布到 GitHub';
+    }
+  }
+
   // ────────────────────────── Mobile Long Image Export ──────────────────────────
 
   function updateExportPosterDimensions() {
@@ -2612,6 +2862,51 @@
 
     els.btnDoPublish.addEventListener('click', executePublish);
 
+    // Quick Talk Publisher Controls
+    els.btnQuickTalk.addEventListener('click', openQuickTalkModal);
+    els.qtTextarea.addEventListener('input', updateQtCharCount);
+    els.qtTextarea.addEventListener('paste', (e) => {
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const files = [];
+      for (const item of items) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) files.push(f);
+        }
+      }
+      if (files.length) {
+        e.preventDefault();
+        uploadAndInsertQtImages(files);
+      }
+    });
+    els.qtTextarea.addEventListener('dragover', (e) => {
+      if (e.dataTransfer?.types?.includes('Files')) e.preventDefault();
+    });
+    els.qtTextarea.addEventListener('drop', (e) => {
+      const files = e.dataTransfer?.files;
+      if (files && files.length) {
+        e.preventDefault();
+        uploadAndInsertQtImages(files);
+      }
+    });
+    els.qtTextarea.addEventListener('keydown', (e) => {
+      if ((e.ctrlKey || e.metaKey) && e.key === 'Enter') {
+        e.preventDefault();
+        submitQuickTalk(false);
+      }
+    });
+    els.btnQtAddImg.addEventListener('click', () => els.fileInputQt.click());
+    els.fileInputQt.addEventListener('change', () => {
+      uploadAndInsertQtImages(els.fileInputQt.files);
+      els.fileInputQt.value = '';
+    });
+    els.btnQtNow.addEventListener('click', () => {
+      els.qtUpdate.value = nowTalkStr();
+    });
+    els.btnQtSave.addEventListener('click', () => submitQuickTalk(false));
+    els.btnQtPublish.addEventListener('click', () => submitQuickTalk(true));
+
     // Export Mobile Long Image Controls
     els.btnExportLong.addEventListener('click', openExportLongModal);
     els.btnPreviewExportLong.addEventListener('click', openExportLongModal);
@@ -2629,7 +2924,7 @@
     document.querySelectorAll('.modal-close').forEach((btn) => {
       btn.addEventListener('click', () => closeModal($(btn.dataset.close)));
     });
-    [els.modalNewDoc, els.modalPublish, els.modalRename, els.modalExportLong].forEach((m) => {
+    [els.modalNewDoc, els.modalPublish, els.modalRename, els.modalExportLong, els.modalQuickTalk].forEach((m) => {
       m.addEventListener('click', (e) => {
         if (e.target === m) closeModal(m);
       });
@@ -2646,6 +2941,7 @@
       const mod = e.metaKey || e.ctrlKey;
       if (e.key === 'Escape') {
         if (!els.imgLightbox.classList.contains('hidden')) closeLightbox();
+        else if (!els.modalQuickTalk.classList.contains('hidden')) closeModal(els.modalQuickTalk);
         else if (!els.modalExportLong.classList.contains('hidden')) closeModal(els.modalExportLong);
         else if (!els.modalPublish.classList.contains('hidden')) closeModal(els.modalPublish);
         else if (!els.modalNewDoc.classList.contains('hidden')) closeModal(els.modalNewDoc);

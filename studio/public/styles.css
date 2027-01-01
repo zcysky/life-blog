@@ -2885,3 +2885,110 @@ a {
   color: var(--ep-fg-subtle);
   flex-shrink: 0;
 }
+
+/* ────────────────────────── Quick Talk Publisher Modal ────────────────────────── */
+
+.modal-quick-talk {
+  width: min(560px, 94vw);
+}
+
+.qt-body {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.qt-textarea {
+  width: 100%;
+  min-height: 148px;
+  resize: vertical;
+  padding: 12px 14px;
+  border-radius: 12px;
+  border: 1px solid var(--border);
+  background: var(--surface-subtle);
+  color: var(--fg);
+  font-family: inherit;
+  font-size: 14.5px;
+  line-height: 1.7;
+  transition: border-color 0.15s ease, background 0.15s ease;
+}
+
+.qt-textarea:focus {
+  outline: none;
+  border-color: var(--accent);
+  background: var(--surface);
+}
+
+.qt-toolbar {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.qt-hint {
+  font-size: 12px;
+  color: var(--fg-subtle);
+}
+
+.qt-char-count {
+  margin-left: auto;
+  font-size: 11.5px;
+  color: var(--fg-subtle);
+}
+
+.qt-img-strip {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+}
+
+.qt-img-item {
+  position: relative;
+  width: 72px;
+  height: 72px;
+  border-radius: 8px;
+  overflow: hidden;
+  border: 1px solid var(--border);
+  background: var(--bg);
+}
+
+.qt-img-item img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.qt-img-remove {
+  position: absolute;
+  top: 2px;
+  right: 2px;
+  width: 18px;
+  height: 18px;
+  border: none;
+  border-radius: 999px;
+  background: rgba(15, 23, 42, 0.72);
+  color: #fff;
+  font-size: 11px;
+  line-height: 1;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+}
+
+.qt-img-remove:hover {
+  background: var(--danger);
+}
+
+.qt-meta-row {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 10px;
+}
+
+@media (max-width: 540px) {
+  .qt-meta-row {
+    grid-template-columns: 1fr;
+  }
+}
