@@ -765,6 +765,36 @@ a {
   display: flex;
   flex-direction: column;
   gap: 8px;
+  transition: border-color 0.15s ease, background 0.15s ease, box-shadow 0.15s ease;
+}
+
+.album-card.is-selected {
+  border-color: var(--accent-border);
+  box-shadow: 0 0 0 1px var(--accent-soft);
+}
+
+.album-card.is-dragover {
+  border-color: var(--accent);
+  background: var(--accent-soft);
+}
+
+.album-card-actions {
+  display: flex;
+  align-items: center;
+  gap: 4px;
+  flex-shrink: 0;
+}
+
+.album-paste-badge {
+  display: inline-block;
+  margin-left: 5px;
+  padding: 0 5px;
+  border-radius: 999px;
+  background: var(--accent-soft);
+  color: var(--accent);
+  font-size: 10px;
+  font-weight: 500;
+  vertical-align: 1px;
 }
 
 .album-card-head {

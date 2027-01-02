@@ -1103,10 +1103,69 @@
 
   // ────────────────────────── Photo Albums ──────────────────────────
 
+  async function uploadFilesToAlbum(albumName, files) {
+    const imageFiles = Array.from(files || []).filter((f) => f && f.type && f.type.startsWith('image/'));
+    if (!albumName || !imageFiles.length) return;
+    let okCount = 0;
+    for (const file of imageFiles) {
+      const ext = (file.type.split('/')[1] || 'png').replace('jpeg', 'jpg').replace(/[^a-z0-9]/gi, '') || 'png';
+      const fileName = file.name && file.name !== 'image.png'
+        ? file.name
+        : `photo-${Date.now()}-${Math.random().toString(36).slice(2, 6)}.${ext}`;
+      try {
+        await api('/api/albums/upload', {
+          method: 'POST',
+          headers: {
+            'Content-Type': file.type || 'application/octet-stream',
+            'x-album': encodeURIComponent(albumName),
+            'x-filename': encodeURIComponent(fileName),
+          },
+          body: file,
+        });
+        okCount++;
+      } catch (err) {
+        toast(`上传 ${fileName} 失败: ${err.message}`, 'err');
+      }
+    }
+    if (okCount > 0) {
+      toast(`已向相册「${albumName}」添加 ${okCount} 张照片`, 'ok');
+      await Promise.all([loadAlbums(), refreshGitBadge()]);
+    }
+  }
+
+  async function pasteClipboardToAlbum(albumName) {
+    if (!navigator.clipboard || typeof navigator.clipboard.read !== 'function') {
+      toast('请先选中该相册，然后直接按 Ctrl+V 粘贴图片', 'info', 3000);
+      return;
+    }
+    try {
+      const items = await navigator.clipboard.read();
+      const files = [];
+      for (const item of items) {
+        const imgType = item.types.find((t) => t.startsWith('image/'));
+        if (imgType) {
+          const blob = await item.getType(imgType);
+          const ext = (imgType.split('/')[1] || 'png').replace('jpeg', 'jpg');
+          files.push(new File([blob], `paste-${Date.now()}.${ext}`, { type: imgType }));
+        }
+      }
+      if (!files.length) {
+        toast('剪贴板里没有图片', 'err');
+        return;
+      }
+      await uploadFilesToAlbum(albumName, files);
+    } catch (err) {
+      toast(`读取剪贴板失败，可直接按 Ctrl+V 粘贴 (${err.message})`, 'err', 3500);
+    }
+  }
+
   async function loadAlbums() {
     try {
       const data = await api('/api/albums');
       state.albums = data.albums || [];
+      if (!state.albums.some((a) => a.name === state.targetAlbumForUpload)) {
+        state.targetAlbumForUpload = state.albums[0]?.name || null;
+      }
       renderAlbumsList();
     } catch {
       // ignore
@@ -1121,44 +1180,103 @@
     }
 
     for (const album of state.albums) {
+      const isSelected = state.targetAlbumForUpload === album.name;
       const card = document.createElement('div');
-      card.className = 'album-card';
+      card.className = `album-card${isSelected ? ' is-selected' : ''}`;
       card.innerHTML = `
         <div class="album-card-head">
-          <div>
-            <div class="album-card-title">${escapeHtml(album.name)}</div>
+          <div style="min-width: 0;">
+            <div class="album-card-title">
+              ${escapeHtml(album.name)}
+              ${isSelected ? '<span class="album-paste-badge">Ctrl+V</span>' : ''}
+            </div>
             <div class="album-card-count">${album.count} 张照片</div>
           </div>
-          <button type="button" class="pill-btn btn-upload-album">+ 传图</button>
+          <div class="album-card-actions">
+            <button type="button" class="pill-btn btn-paste-album" title="从剪贴板粘贴照片到此相册">粘贴</button>
+            <button type="button" class="pill-btn btn-upload-album" title="选择本地照片上传">+ 传图</button>
+            <button type="button" class="icon-btn-sm danger btn-del-album" title="删除整个相册" aria-label="删除相册 ${escapeHtml(album.name)}">
+              <svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <polyline points="3 6 5 6 21 6" />
+                <path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6" />
+                <path d="M10 11v6M14 11v6" />
+              </svg>
+            </button>
+          </div>
         </div>
         <div class="album-thumbs"></div>
       `;
+
+      card.addEventListener('click', (e) => {
+        if (e.target.closest('button, img')) return;
+        if (state.targetAlbumForUpload !== album.name) {
+          state.targetAlbumForUpload = album.name;
+          renderAlbumsList();
+        }
+      });
+
+      card.addEventListener('dragover', (e) => {
+        if (e.dataTransfer?.types?.includes('Files')) {
+          e.preventDefault();
+          card.classList.add('is-dragover');
+        }
+      });
+      card.addEventListener('dragleave', () => card.classList.remove('is-dragover'));
+      card.addEventListener('drop', (e) => {
+        card.classList.remove('is-dragover');
+        const files = e.dataTransfer?.files;
+        if (files && files.length) {
+          e.preventDefault();
+          state.targetAlbumForUpload = album.name;
+          uploadFilesToAlbum(album.name, files);
+        }
+      });
+
+      card.querySelector('.btn-paste-album').addEventListener('click', () => {
+        state.targetAlbumForUpload = album.name;
+        pasteClipboardToAlbum(album.name);
+      });
 
       card.querySelector('.btn-upload-album').addEventListener('click', () => {
         state.targetAlbumForUpload = album.name;
         els.fileInputAlbum.click();
       });
 
+      card.querySelector('.btn-del-album').addEventListener('click', async () => {
+        if (!confirm(`确定删除整个相册「${album.name}」及其中的 ${album.count} 张照片吗？`)) return;
+        try {
+          await api(`/api/albums?album=${encodeURIComponent(album.name)}`, { method: 'DELETE' });
+          toast(`已删除相册「${album.name}」`, 'ok');
+          await Promise.all([loadAlbums(), refreshGitBadge()]);
+        } catch (err) {
+          toast(`删除相册失败: ${err.message}`, 'err');
+        }
+      });
+
       const thumbs = card.querySelector('.album-thumbs');
-      for (const photo of album.photos) {
-        const wrap = document.createElement('div');
-        wrap.className = 'album-thumb-wrap';
-        wrap.innerHTML = `
-          <img src="${escapeHtml(photo.url)}" alt="${escapeHtml(photo.name)}" loading="lazy" />
-          <button type="button" class="album-thumb-del" title="删除照片">✕</button>
-        `;
-        wrap.querySelector('img').addEventListener('click', () => openLightbox(photo.url, `${album.name} / ${photo.name}`));
-        wrap.querySelector('.album-thumb-del').addEventListener('click', async () => {
-          if (!confirm(`确定删除相册「${album.name}」中的 ${photo.name} 吗？`)) return;
-          try {
-            await api(`/api/albums/photo?album=${encodeURIComponent(album.name)}&file=${encodeURIComponent(photo.name)}`, { method: 'DELETE' });
-            toast('已删除照片', 'ok');
-            await Promise.all([loadAlbums(), refreshGitBadge()]);
-          } catch (err) {
-            toast(err.message, 'err');
-          }
-        });
-        thumbs.appendChild(wrap);
+      if (!album.photos.length) {
+        thumbs.innerHTML = '<div class="empty-state" style="grid-column: 1 / -1; padding: 10px 0;">空相册，点「粘贴」/「+ 传图」或拖入照片</div>';
+      } else {
+        for (const photo of album.photos) {
+          const wrap = document.createElement('div');
+          wrap.className = 'album-thumb-wrap';
+          wrap.innerHTML = `
+            <img src="${escapeHtml(photo.url)}" alt="${escapeHtml(photo.name)}" loading="lazy" />
+            <button type="button" class="album-thumb-del" title="删除照片">✕</button>
+          `;
+          wrap.querySelector('img').addEventListener('click', () => openLightbox(photo.url, `${album.name} / ${photo.name}`));
+          wrap.querySelector('.album-thumb-del').addEventListener('click', async () => {
+            if (!confirm(`确定删除相册「${album.name}」中的 ${photo.name} 吗？`)) return;
+            try {
+              await api(`/api/albums/photo?album=${encodeURIComponent(album.name)}&file=${encodeURIComponent(photo.name)}`, { method: 'DELETE' });
+              toast('已删除照片', 'ok');
+              await Promise.all([loadAlbums(), refreshGitBadge()]);
+            } catch (err) {
+              toast(err.message, 'err');
+            }
+          });
+          thumbs.appendChild(wrap);
+        }
       }
 
       els.albumList.appendChild(card);
@@ -2488,28 +2606,33 @@
       const album = state.targetAlbumForUpload;
       const files = Array.from(els.fileInputAlbum.files || []);
       els.fileInputAlbum.value = '';
-      if (!album || !files.length) return;
-      let okCount = 0;
-      for (const file of files) {
-        try {
-          await api('/api/albums/upload', {
-            method: 'POST',
-            headers: {
-              'Content-Type': file.type || 'application/octet-stream',
-              'x-album': encodeURIComponent(album),
-              'x-filename': encodeURIComponent(file.name),
-            },
-            body: file,
-          });
-          okCount++;
-        } catch (err) {
-          toast(`上传 ${file.name} 失败: ${err.message}`, 'err');
+      await uploadFilesToAlbum(album, files);
+    });
+
+    // Global Ctrl+V paste into selected album when on Albums sidebar tab
+    window.addEventListener('paste', (e) => {
+      if (state.sidebarTab !== 'albums') return;
+      const active = document.activeElement;
+      if (active && (active.tagName === 'TEXTAREA' || active.tagName === 'INPUT' || active.isContentEditable)) {
+        return;
+      }
+      const items = e.clipboardData?.items;
+      if (!items) return;
+      const files = [];
+      for (const item of items) {
+        if (item.kind === 'file' && item.type.startsWith('image/')) {
+          const f = item.getAsFile();
+          if (f) files.push(f);
         }
       }
-      if (okCount > 0) {
-        toast(`已向相册「${album}」添加 ${okCount} 张照片`, 'ok');
-        await Promise.all([loadAlbums(), refreshGitBadge()]);
+      if (!files.length) return;
+      const targetAlbum = state.targetAlbumForUpload || state.albums[0]?.name;
+      if (!targetAlbum) {
+        toast('请先在上方创建一个相册再粘贴照片', 'err');
+        return;
       }
+      e.preventDefault();
+      uploadFilesToAlbum(targetAlbum, files);
     });
 
     // Wallpaper upload

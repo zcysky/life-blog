@@ -1373,6 +1373,18 @@ async function handleApi(req, res, urlObj) {
     return sendJson(res, 200, { ok: true, deleted: `${album}/${file}` });
   }
 
+  if (method === 'DELETE' && pathname === '/api/albums') {
+    const album = (searchParams.get('album') || '').trim();
+    if (!album) return sendError(res, 400, '缺少相册名称');
+    const albumDir = safeResolve(PATHS.album, album);
+    if (albumDir === path.resolve(PATHS.album)) {
+      return sendError(res, 400, '非法相册路径');
+    }
+    if (!fs.existsSync(albumDir)) return sendError(res, 404, '相册不存在');
+    await fsp.rm(albumDir, { recursive: true, force: true });
+    return sendJson(res, 200, { ok: true, deleted: album });
+  }
+
   // 8.5 Wallpapers management (src/assets/wallpaper/{light,dark}/)
   if (method === 'GET' && pathname === '/api/wallpapers') {
     const groups = await listWallpapers();
